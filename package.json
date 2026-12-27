@@ -1,0 +1,13 @@
+{
+  "name": "silent-measure",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run"
+  },
+  "dependencies": { "pixi.js": "^8.6.0" },
+  "devDependencies": { "typescript": "~5.9.0", "vite": "^7.0.0", "vitest": "^3.2.0" }
+}
