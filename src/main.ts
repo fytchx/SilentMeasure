@@ -1,4 +1,4 @@
-import { AnimatedSprite, Application, Graphics, Text, TextureSource, Container } from 'pixi.js';
+import { AnimatedSprite, Application, Assets, Texture, Graphics, Text, TextureSource, Container } from 'pixi.js';
 import { CharacterBaker } from './character/baker';
 import { ANIMS, AnimName, CELL } from './character/anims';
 import { Character, GearPiece, HAIR_COLORS, HeadPiece, Rarity } from './character/types';
@@ -26,7 +26,13 @@ bg.ellipse(W / 2, 118, 50, 8).fill(0x3a2c1e);
 for (const tx of [40, 140]) { bg.circle(tx, 40, 14).fill({ color: 0xff9a3c, alpha: 0.08 }); bg.rect(tx - 1, 40, 3, 8).fill(0x5a3a22); bg.rect(tx - 1, 36, 3, 4).fill(0xffb347); }
 app.stage.addChild(bg);
 
-const baker = new CharacterBaker(app.renderer);
+// Real art: add 'layer/art' keys here as Gemini pieces land (files in public/sprites/<layer>/<art>.png).
+const SPRITES = ['body/human'];
+const sprites = new Map<string, Texture>();
+for (const key of SPRITES) {
+  try { sprites.set(key, await Assets.load<Texture>(`sprites/${key}.png`)); } catch { /* placeholder fallback */ }
+}
+const baker = new CharacterBaker(app.renderer, sprites);
 
 // ---- options to cycle (placeholder content) ----
 const RARITIES: Rarity[] = ['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary'];
@@ -39,7 +45,7 @@ const MAINS: (GearPiece | null)[] = [{ id: 'sword', rarity: 'rare' }, { id: 'sta
 const OFFS: (GearPiece | null)[] = [null, { id: 'shield', rarity: 'uncommon', dye: 'azure' }];
 const HAIRS = Object.keys(HAIR_COLORS);
 
-const st = { chest: 1, head: 0, main: 0, off: 0, hairLen: 0, hairCol: 1, beard: 1, anim: 0 };
+const st = { chest: 0, head: 0, main: 0, off: 0, hairLen: 0, hairCol: 1, beard: 1, anim: 0 };
 const char = (): Character => ({
   appearance: { hairLength: (['short', 'long'] as const)[st.hairLen], hairColor: HAIRS[st.hairCol], beard: (['none', 'short', 'long'] as const)[st.beard] },
   equipment: { chest: CHESTS[st.chest], head: HEADS[st.head], mainHand: MAINS[st.main], offHand: OFFS[st.off] },
@@ -47,7 +53,7 @@ const char = (): Character => ({
 
 let frames = baker.bake(char());
 const hero = new AnimatedSprite(CharacterBaker.slice(frames, 'idle'));
-hero.anchor.set(0.5, 60 / CELL); hero.position.set(W / 2, 118); hero.scale.set(1.5);
+hero.anchor.set(0.5, 60 / CELL); hero.position.set(W / 2, 118); hero.scale.set(2); // integer scale keeps pixels square
 app.stage.addChild(hero);
 
 function playAnim() {

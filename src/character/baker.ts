@@ -1,7 +1,8 @@
-import { Container, Renderer, RenderTexture, Texture } from 'pixi.js';
+import { Container, Rectangle, Renderer, RenderTexture, Sprite, Texture } from 'pixi.js';
 import { ANIMS, AnimName, CELL, FEET_Y, POSES, animStart } from './anims';
 import { lookKey, resolveLayers } from './rules';
-import { Character } from './types';
+import { Character, Layer } from './types';
+import { FramePose } from './anims';
 import { drawLayer } from './placeholder';
 
 /**
@@ -11,18 +12,32 @@ import { drawLayer } from './placeholder';
  */
 export class CharacterBaker {
   private cache = new Map<string, Texture[]>();
-  constructor(private renderer: Renderer) {}
+  /** Real sprite sheets keyed 'layer/art' (e.g. 'body/human'). One 64px frame = reused for all 28; a 28-frame strip = per frame. */
+  constructor(private renderer: Renderer, private sprites = new Map<string, Texture>()) {}
+
+  private part(l: Layer, pose: FramePose, i: number): Container {
+    const tex = this.sprites.get(`${l.name}/${l.art}`);
+    if (!tex) return drawLayer(l, pose);
+    const frames = Math.floor(tex.width / CELL);
+    const frame = frames >= POSES.length
+      ? new Texture({ source: tex.source, frame: new Rectangle(i * CELL, 0, CELL, CELL) })
+      : tex;
+    const s = new Sprite(frame);
+    if (frames < POSES.length) s.position.set(pose.lean, pose.bob); // single frame: fake motion with pose offsets
+    return s;
+  }
 
   bake(c: Character): Texture[] {
     const key = lookKey(c);
     const hit = this.cache.get(key);
     if (hit) return hit;
-    const layers = resolveLayers(c);
+    // Real body art already includes the bare head.
+    const layers = resolveLayers(c).filter(l => !(l.name === 'head' && this.sprites.has('body/human')));
     const frames: Texture[] = [];
-    for (const pose of POSES) {
+    for (const [i, pose] of POSES.entries()) {
       const frame = new Container();
       for (const l of layers) {
-        const part = drawLayer(l, pose);
+        const part = this.part(l, pose, i);
         if (l.name !== 'shadow' && pose.fallen) { // fall backwards around the feet
           const pivot = new Container();
           pivot.position.set(32, FEET_Y); pivot.angle = -pose.fallen;
