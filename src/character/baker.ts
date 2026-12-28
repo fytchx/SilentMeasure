@@ -1,3 +1,4 @@
+import { HEAD_ANCHORS } from './headAnchors';
 import { Container, Rectangle, Renderer, RenderTexture, Sprite, Texture } from 'pixi.js';
 import { ANIMS, AnimName, CELL, FEET_Y, POSES, animStart } from './anims';
 import { lookKey, resolveLayers } from './rules';
@@ -33,6 +34,17 @@ export class CharacterBaker {
     return s;
   }
 
+  /** A helm drawn on its own, pinned to the base body's head anchor for frame i. */
+  private helm(art: string, i: number): Container {
+    const [cx, cy, top, tilt] = HEAD_ANCHORS[i];
+    const tex = (tilt === 1 && this.sprites.get(`headCover/${art}_tilt`)) || this.sprites.get(`headCover/${art}`)!;
+    const s = new Sprite(tex);
+    if (tilt === 0) { s.position.set(Math.round(cx - tex.width / 2), top - 2); return s; }
+    s.anchor.set(0.5); s.position.set(Math.round(cx), Math.round(cy));
+    if (tilt === 2) s.angle = -90; // lying on his back, crisp 90-degree turn
+    return s;
+  }
+
   bake(c: Character): Texture[] {
     const key = lookKey(c);
     const hit = this.cache.get(key);
@@ -50,6 +62,7 @@ export class CharacterBaker {
     for (const [i, pose] of POSES.entries()) {
       const frame = new Container();
       for (const l of drawn) {
+        if (l.name === 'headCover' && this.sprites.has(`headCover/${l.art}`)) { frame.addChild(this.helm(l.art, i)); continue; }
         const part = this.part(l, pose, i, l.name === 'body' && realChest, helmed);
         if (l.name !== 'shadow' && pose.fallen && !realBody) { // fall backwards around the feet
           const pivot = new Container();

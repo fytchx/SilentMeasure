@@ -69,10 +69,12 @@ def run(name):
     Image.fromarray(nohead).save(f'../silentmeasure/public/sprites/chest/{name}_nohead.png')
     comp=Image.new('RGBA',(64*28,64),(21,26,34,255)); b=Image.fromarray(nohead); hl=Image.fromarray(strip); comp.paste(b,(0,0),b); comp.paste(hl,(0,0),hl)
     comp.save(f'helmcomp_{name}.png')
-for n in ('judgment','wrathbound'): run(n)
-a=Image.open('helmcomp_judgment.png'); b=Image.open('helmcomp_wrathbound.png')
-sel=[0,4,6,7,9,11,13,16,20,23,25,26]
-c=Image.new('RGB',(64*len(sel),128))
-for k,i in enumerate(sel):
-    c.paste(a.crop((i*64,0,i*64+64,64)),(k*64,0)); c.paste(b.crop((i*64,0,i*64+64,64)),(k*64,64))
-c.resize((c.width*2,256),Image.NEAREST).save('helm_check.png')
+if __name__=="__main__":
+  for n in ("judgment","wrathbound"): run(n)
+  a=Image.open('helmcomp_judgment.png'); b=Image.open('helmcomp_wrathbound.png')
+  sel=[0,4,6,7,9,11,13,16,20,23,25,26]
+  c=Image.new('RGB',(64*len(sel),128))
+  for k,i in enumerate(sel):
+      c.paste(a.crop((i*64,0,i*64+64,64)),(k*64,0)); c.paste(b.crop((i*64,0,i*64+64,64)),(k*64,64))
+  c.resize((c.width*2,256),Image.NEAREST).save('helm_check.png')
+  
