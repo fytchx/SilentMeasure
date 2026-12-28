@@ -27,7 +27,7 @@ for (const tx of [40, 140]) { bg.circle(tx, 40, 14).fill({ color: 0xff9a3c, alph
 app.stage.addChild(bg);
 
 // Real art: add 'layer/art' keys here as Gemini pieces land (files in public/sprites/<layer>/<art>.png).
-const SPRITES = ['body/human'];
+const SPRITES = ['body/human', 'chest/robe'];
 const sprites = new Map<string, Texture>();
 for (const key of SPRITES) {
   try { sprites.set(key, await Assets.load<Texture>(`sprites/${key}.png`)); } catch { /* placeholder fallback */ }

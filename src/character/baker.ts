@@ -10,13 +10,18 @@ import { drawLayer } from './placeholder';
  * Combat then draws a single sprite per hero, however much gear it wears.
  * Re-bake only when lookKey changes (equip, dye, hair...).
  */
+/** Row where real chest art starts (base body above it = head and neck). */
+export const NECK_Y = 17;
+
 export class CharacterBaker {
   private cache = new Map<string, Texture[]>();
   /** Real sprite sheets keyed 'layer/art' (e.g. 'body/human'). One 64px frame = reused for all 28; a 28-frame strip = per frame. */
   constructor(private renderer: Renderer, private sprites = new Map<string, Texture>()) {}
 
-  private part(l: Layer, pose: FramePose, i: number): Container {
-    const tex = this.sprites.get(`${l.name}/${l.art}`);
+  private part(l: Layer, pose: FramePose, i: number, headOnly = false): Container {
+    let tex = this.sprites.get(`${l.name}/${l.art}`);
+    // Real chest art is drawn neck-down and replaces the whole body below the neck.
+    if (tex && headOnly) tex = new Texture({ source: tex.source, frame: new Rectangle(0, 0, CELL, NECK_Y) });
     if (!tex) return drawLayer(l, pose);
     const frames = Math.floor(tex.width / CELL);
     const frame = frames >= POSES.length
@@ -33,11 +38,12 @@ export class CharacterBaker {
     if (hit) return hit;
     // Real body art already includes the bare head.
     const layers = resolveLayers(c).filter(l => !(l.name === 'head' && this.sprites.has('body/human')));
+    const realChest = layers.some(l => l.name === 'chest' && this.sprites.has(`chest/${l.art}`));
     const frames: Texture[] = [];
     for (const [i, pose] of POSES.entries()) {
       const frame = new Container();
       for (const l of layers) {
-        const part = this.part(l, pose, i);
+        const part = this.part(l, pose, i, l.name === 'body' && realChest);
         if (l.name !== 'shadow' && pose.fallen) { // fall backwards around the feet
           const pivot = new Container();
           pivot.position.set(32, FEET_Y); pivot.angle = -pose.fallen;
