@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>Silent Measure – Test Map</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0e1116;color:#e8dcc0;font-family:Georgia,serif;touch-action:none;user-select:none}
+  canvas{image-rendering:pixelated;display:block}
+  #ui{position:fixed;top:8px;left:8px;right:8px;display:flex;gap:6px;flex-wrap:wrap}
+  #ui button{background:#1c222bcc;color:#e8dcc0;border:2px solid #6b5a3a;padding:6px 10px;font:inherit;font-size:13px}
+  #ui button.on{border-color:#c8873a}
+  .act{position:fixed;width:72px;height:72px;border-radius:50%;background:#1c222bcc;border:3px solid #c8873a;color:#e8dcc0;font:inherit;font-size:13px}
+  #atk{right:24px;bottom:40px} #cast{right:110px;bottom:24px;width:58px;height:58px;border-color:#5a7ac8}
+  #stick{position:fixed;left:24px;bottom:24px;width:120px;height:120px;border-radius:50%;background:#ffffff10;border:2px solid #ffffff30}
+  #knob{position:absolute;left:38px;top:38px;width:44px;height:44px;border-radius:50%;background:#e8dcc055}
+</style>
+</head>
+<body>
+<div id="ui"></div>
+<div id="stick"><div id="knob"></div></div>
+<button class="act" id="atk">Attack</button>
+<button class="act" id="cast">Cast</button>
+<script type="module" src="/src/map.ts"></script>
+</body>
+</html>
