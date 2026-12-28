@@ -1,5 +1,6 @@
-import { AnimatedSprite, Application, Assets, Texture, Graphics, Text, TextureSource, Container } from 'pixi.js';
+import { AnimatedSprite, Application, Rectangle, Assets, Texture, Graphics, Text, TextureSource, Container } from 'pixi.js';
 import { CharacterBaker } from './character/baker';
+import { ESSENCE, Motes, bakeGlow } from './character/essence';
 import { ANIMS, AnimName, CELL } from './character/anims';
 import { Character, GearPiece, HAIR_COLORS, HeadPiece, Rarity } from './character/types';
 
@@ -27,7 +28,7 @@ for (const tx of [40, 140]) { bg.circle(tx, 40, 14).fill({ color: 0xff9a3c, alph
 app.stage.addChild(bg);
 
 // Real art: add 'layer/art' keys here as Gemini pieces land (files in public/sprites/<layer>/<art>.png).
-const SPRITES = ['body/human', 'chest/robe', 'chest/plate', 'chest/judgment'];
+const SPRITES = ['body/human', 'chest/robe', 'chest/plate', 'chest/judgment', 'chest/wrathbound'];
 const sprites = new Map<string, Texture>();
 for (const key of SPRITES) {
   try { sprites.set(key, await Assets.load<Texture>(`sprites/${key}.png`)); } catch { /* placeholder fallback */ }
@@ -38,7 +39,7 @@ const baker = new CharacterBaker(app.renderer, sprites);
 const RARITIES: Rarity[] = ['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary'];
 const CHESTS: (GearPiece | null)[] = [null,
   { id: 'robe', rarity: 'uncommon', dye: 'crimson' }, { id: 'robe', rarity: 'rare', dye: 'azure' },
-  { id: 'plate', rarity: 'common', dye: 'ash' }, { id: 'plate', rarity: 'epic', dye: 'gold' }, { id: 'robe', rarity: 'legendary', dye: 'moss' }, { id: 'judgment', rarity: 'epic' }];
+  { id: 'plate', rarity: 'common', dye: 'ash' }, { id: 'plate', rarity: 'epic', dye: 'gold' }, { id: 'robe', rarity: 'legendary', dye: 'moss' }, { id: 'judgment', rarity: 'epic' }, { id: 'wrathbound', rarity: 'epic' }];
 const HEADS: (HeadPiece | null)[] = [null,
   { id: 'helm', kind: 'helm', rarity: 'rare' }, { id: 'hood', kind: 'hood', rarity: 'uncommon' }, { id: 'crown', kind: 'crown', rarity: 'epic' }];
 const MAINS: (GearPiece | null)[] = [{ id: 'sword', rarity: 'rare' }, { id: 'staff', rarity: 'epic' }, null];
@@ -54,15 +55,47 @@ const char = (): Character => ({
 let frames = baker.bake(char());
 const hero = new AnimatedSprite(CharacterBaker.slice(frames, 'idle'));
 hero.anchor.set(0.5, 60 / CELL); hero.position.set(W / 2, 118); hero.scale.set(2); // integer scale keeps pixels square
-app.stage.addChild(hero);
+// Essence aura (armor with an ESSENCE color): pulsing additive halo + drifting motes.
+const glow = new AnimatedSprite([Texture.EMPTY]);
+glow.anchor.copyFrom(hero.anchor); glow.position.copyFrom(hero.position); glow.scale.copyFrom(hero.scale);
+glow.blendMode = 'add'; glow.visible = false;
+const motesLayer = new Container(); app.stage.addChild(glow, hero, motesLayer);
+let motes: Motes | null = null;
+let glowFrames: Texture[] = [];
+// Glow comes from the armor only (not head/skin): one texture per baked frame index.
+function chestFrames(id: string): Texture[] {
+  const tex = sprites.get(`chest/${id}`)!;
+  const strip = tex.width >= frames.length * CELL;
+  return frames.map((_, i) => strip ? new Texture({ source: tex.source, frame: new Rectangle(i * CELL, 0, CELL, CELL) }) : tex);
+}
+function applyEssence() {
+  const id = CHESTS[st.chest]?.id ?? '';
+  const color = ESSENCE[id];
+  glowFrames.forEach(t => t.destroy(true)); glowFrames = [];
+  motes?.destroy({ children: true }); motes = null; glow.visible = false;
+  if (color === undefined) return;
+  glowFrames = bakeGlow(app.renderer, chestFrames(id), color);
+  glow.visible = true; motes = new Motes(color); motesLayer.addChild(motes);
+}
+let time = 0;
+app.ticker.add(t => {
+  if (!glow.visible) return;
+  time += t.deltaMS;
+  const a = ANIMS[st.anim];
+  const start = ANIMS.slice(0, st.anim).reduce((n, x) => n + x.frames, 0);
+  glow.texture = glowFrames[start + hero.currentFrame] ?? Texture.EMPTY;
+  glow.alpha = 0.45 + 0.25 * Math.sin(time / 600);
+  void a;
+  motes?.tick(t.deltaMS, hero.x - 14, hero.y - 100, 28, 96);
+});
 
 function playAnim() {
   const a = ANIMS[st.anim];
   hero.textures = CharacterBaker.slice(frames, a.name as AnimName);
   hero.animationSpeed = a.fps / 60; hero.loop = a.loop; hero.gotoAndPlay(0);
 }
-function refresh() { frames = baker.bake(char()); playAnim(); crowd.visible && fillCrowd(); }
-playAnim();
+function refresh() { frames = baker.bake(char()); playAnim(); applyEssence(); crowd.visible && fillCrowd(); }
+playAnim(); applyEssence();
 
 // ---- stress test: many baked heroes ----
 const crowd = new Container(); crowd.visible = false; app.stage.addChild(crowd);
