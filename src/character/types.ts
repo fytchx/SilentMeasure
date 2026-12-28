@@ -24,7 +24,7 @@ export interface Equipment {
   offHand: GearPiece | null;
 }
 
-export interface Character { appearance: Appearance; equipment: Equipment }
+export interface Character { appearance: Appearance; equipment: Equipment; stance?: string }
 
 /** Visual layers, drawn back to front in this order. */
 export const LAYER_ORDER = [

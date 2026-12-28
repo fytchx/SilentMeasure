@@ -31,5 +31,6 @@ export function resolveLayers(c: Character): Layer[] {
 
 /** Stable key: re-bake only when this changes. */
 export function lookKey(c: Character): string {
-  return resolveLayers(c).map(l => `${l.name}:${l.art}:${l.rarity ?? ''}:${l.dye ?? ''}`).join('|');
+  return resolveLayers(c).map(l => `${l.name}:${l.art}:${l.rarity ?? ''}:${l.dye ?? ''}`)
+    .join('|') + `|stance:${c.stance ?? ''}`;
 }
