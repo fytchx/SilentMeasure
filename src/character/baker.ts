@@ -39,11 +39,15 @@ export class CharacterBaker {
     // Real body art already includes the bare head.
     const layers = resolveLayers(c).filter(l => !(l.name === 'head' && this.sprites.has('body/human')));
     const realBody = (this.sprites.get('body/human')?.width ?? 0) >= POSES.length * CELL; // drawn death frames, no fake rotation
-    const realChest = layers.some(l => l.name === 'chest' && this.sprites.has(`chest/${l.art}`));
+    const chestTex = layers.filter(l => l.name === 'chest').map(l => this.sprites.get(`chest/${l.art}`))[0];
+    const realChest = !!chestTex;
+    // A full 28-frame chest strip is drawn over the whole posed figure (head included), so the body is skipped.
+    const chestStrip = !!chestTex && chestTex.width >= POSES.length * CELL;
+    const drawn = chestStrip ? layers.filter(l => l.name !== 'body') : layers;
     const frames: Texture[] = [];
     for (const [i, pose] of POSES.entries()) {
       const frame = new Container();
-      for (const l of layers) {
+      for (const l of drawn) {
         const part = this.part(l, pose, i, l.name === 'body' && realChest);
         if (l.name !== 'shadow' && pose.fallen && !realBody) { // fall backwards around the feet
           const pivot = new Container();
