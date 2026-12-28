@@ -18,8 +18,9 @@ export class CharacterBaker {
   /** Real sprite sheets keyed 'layer/art' (e.g. 'body/human'). One 64px frame = reused for all 28; a 28-frame strip = per frame. */
   constructor(private renderer: Renderer, private sprites = new Map<string, Texture>()) {}
 
-  private part(l: Layer, pose: FramePose, i: number, headOnly = false): Container {
-    let tex = this.sprites.get(`${l.name}/${l.art}`);
+  private part(l: Layer, pose: FramePose, i: number, headOnly = false, helmed = false): Container {
+    // Under a real helm, use the chest strip with the bare head removed, if one exists.
+    let tex = (helmed && l.name === 'chest' && this.sprites.get(`chest/${l.art}_nohead`)) || this.sprites.get(`${l.name}/${l.art}`);
     // Real chest art is drawn neck-down and replaces the whole body below the neck.
     if (tex && headOnly) tex = new Texture({ source: tex.source, frame: new Rectangle(0, 0, CELL, NECK_Y) });
     if (!tex) return drawLayer(l, pose);
@@ -43,12 +44,13 @@ export class CharacterBaker {
     const realChest = !!chestTex;
     // A full 28-frame chest strip is drawn over the whole posed figure (head included), so the body is skipped.
     const chestStrip = !!chestTex && chestTex.width >= POSES.length * CELL;
+    const helmed = layers.some(l => l.name === 'headCover' && this.sprites.has(`headCover/${l.art}`));
     const drawn = chestStrip ? layers.filter(l => l.name !== 'body') : layers;
     const frames: Texture[] = [];
     for (const [i, pose] of POSES.entries()) {
       const frame = new Container();
       for (const l of drawn) {
-        const part = this.part(l, pose, i, l.name === 'body' && realChest);
+        const part = this.part(l, pose, i, l.name === 'body' && realChest, helmed);
         if (l.name !== 'shadow' && pose.fallen && !realBody) { // fall backwards around the feet
           const pivot = new Container();
           pivot.position.set(32, FEET_Y); pivot.angle = -pose.fallen;
