@@ -38,13 +38,14 @@ export class CharacterBaker {
     if (hit) return hit;
     // Real body art already includes the bare head.
     const layers = resolveLayers(c).filter(l => !(l.name === 'head' && this.sprites.has('body/human')));
+    const realBody = (this.sprites.get('body/human')?.width ?? 0) >= POSES.length * CELL; // drawn death frames, no fake rotation
     const realChest = layers.some(l => l.name === 'chest' && this.sprites.has(`chest/${l.art}`));
     const frames: Texture[] = [];
     for (const [i, pose] of POSES.entries()) {
       const frame = new Container();
       for (const l of layers) {
         const part = this.part(l, pose, i, l.name === 'body' && realChest);
-        if (l.name !== 'shadow' && pose.fallen) { // fall backwards around the feet
+        if (l.name !== 'shadow' && pose.fallen && !realBody) { // fall backwards around the feet
           const pivot = new Container();
           pivot.position.set(32, FEET_Y); pivot.angle = -pose.fallen;
           part.position.x -= 32; part.position.y -= FEET_Y;
