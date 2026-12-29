@@ -14,6 +14,11 @@
   #atk{right:24px;bottom:40px} #cast{right:110px;bottom:24px;width:58px;height:58px;border-color:#5a7ac8}
   #stick{position:fixed;left:24px;bottom:24px;width:120px;height:120px;border-radius:50%;background:#ffffff10;border:2px solid #ffffff30}
   #knob{position:absolute;left:38px;top:38px;width:44px;height:44px;border-radius:50%;background:#e8dcc055}
+  .skill{position:fixed;width:54px;height:54px;border-radius:50%;background:#1c222bdd;border:2px solid #c8a24a;padding:0;overflow:visible}
+  .skill img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);image-rendering:pixelated;max-width:40px;max-height:40px}
+  .skill .cd{position:absolute;inset:0;border-radius:50%;pointer-events:none}
+  .skill small{position:absolute;left:50%;bottom:-15px;transform:translateX(-50%);white-space:nowrap;font-size:10px;color:#e8dcc0;text-shadow:0 1px 2px #000}
+  #sk0{right:144px;bottom:50px} #sk1{right:129px;bottom:112px} #sk2{right:84px;bottom:160px} #sk3{right:24px;bottom:178px}
 </style>
 </head>
 <body>
@@ -21,6 +26,7 @@
 <div id="stick"><div id="knob"></div></div>
 <button class="act" id="atk">Attack</button>
 <button class="act" id="cast">Cast</button>
+<div id="skills"></div>
 <script type="module" src="/src/map.ts"></script>
 </body>
 </html>

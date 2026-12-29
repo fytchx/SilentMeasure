@@ -1,3 +1,5 @@
+import { Sprite } from 'pixi.js';
+import { SHIELD, SWORD, SWORD_GRIP, tex } from '../art/pixel';
 import { Container, Graphics } from 'pixi.js';
 import { FEET_Y, FramePose } from './anims';
 import { HAIR_COLORS, Layer, RARITY_COLORS } from './types';
@@ -24,11 +26,9 @@ function weapon(art: string, l: Layer): Graphics {
     g.rect(-1, -22, 3, 30).fill(OUTLINE); g.rect(0, -21, 1, 28).fill(0x6b4a2b);
     g.circle(0.5, -23, 3).fill(OUTLINE); g.circle(0.5, -23, 2).fill(t);
   } else if (art === 'shield') {
-    g.rect(-6, -8, 12, 16).fill(OUTLINE); g.rect(-5, -7, 10, 14).fill(dyeOf(l, 0x55575c));
-    g.rect(-1, -7, 2, 14).fill(t);
-  } else { // sword
-    g.rect(-1, -20, 3, 18).fill(OUTLINE); g.rect(0, -19, 1, 16).fill(0xd8dde3);
-    g.rect(-3, -3, 7, 2).fill(t); g.rect(0, -1, 1, 4).fill(0x5a3a22);
+    const s = new Sprite(tex(SHIELD, 'shield')); s.anchor.set(0.5); g.addChild(s);
+  } else { // sword: pixel sprite, grip on the hand anchor
+    const s = new Sprite(tex(SWORD, 'sword')); s.position.set(-SWORD_GRIP.x, -SWORD_GRIP.y); g.addChild(s);
   }
   return g;
 }

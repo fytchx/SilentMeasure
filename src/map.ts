@@ -1,8 +1,12 @@
-import { AnimatedSprite, Application, Assets, Container, Sprite, Text, Texture, TextureSource } from 'pixi.js';
+import { AnimatedSprite, Application, Assets, Container, Graphics, RenderTexture, Sprite, Text, Texture, TextureSource } from 'pixi.js';
+import { Fx } from './fx/fx';
+import { Target } from './combat/targets';
+import { Ctx, SpellDef, TEMPLAR_SPELLS, stepSpells } from './combat/spells';
+import { iconURL } from './art/pixel';
 import { CharacterBaker } from './character/baker';
 import { ANIMS, AnimName, CELL, FEET_Y } from './character/anims';
 import { Character } from './character/types';
-import { TEST_ZONE, TILE, bakeZone, dummy, find, solid } from './world/tilemap';
+import { TEST_ZONE, TILE, bakeZone, find, solid } from './world/tilemap';
 
 TextureSource.defaultOptions.scaleMode = 'nearest';
 
@@ -11,7 +15,15 @@ const app = new Application();
 await app.init({ background: 0x0e1116, antialias: false, resolution: 1, resizeTo: window });
 document.body.prepend(app.canvas);
 let SCALE = 3;
-function fit() { SCALE = Math.max(2, Math.round(Math.min(innerWidth / 200, innerHeight / 300))); world.scale.set(SCALE); }
+// The world is rendered at native pixel resolution into rt, then shown scaled up: FX, rotations and particles stay true pixels.
+let rt = RenderTexture.create({ width: 8, height: 8, scaleMode: 'nearest' });
+const view = new Sprite(rt); app.stage.addChild(view);
+const flashLayer = new Graphics(); flashLayer.blendMode = 'add'; app.stage.addChild(flashLayer);
+function fit() {
+  SCALE = Math.max(2, Math.round(Math.min(innerWidth / 200, innerHeight / 300)));
+  rt.destroy(true); rt = RenderTexture.create({ width: Math.ceil(app.screen.width / SCALE), height: Math.ceil(app.screen.height / SCALE), scaleMode: 'nearest' });
+  view.texture = rt; view.scale.set(SCALE);
+}
 
 const SPRITES = ['body/human', 'chest/judgment', 'chest/wrathbound', 'stances/1h_shield_melee', 'stances/1h_shield_melee_judgment', 'stances/2h_melee', 'stances/2h_melee_wrathbound', 'stances/staff_cast', 'chest/stormveil', 'stances/staff_cast_stormveil'];
 const sprites = new Map<string, Texture>();
@@ -27,16 +39,23 @@ const CLASSES: { name: string; c: Character }[] = [
 ];
 
 // ---- world ----
-const world = new Container(); app.stage.addChild(world);
+const world = new Container();
 const zone = bakeZone(app.renderer);
 world.addChild(new Sprite(zone.texture));
+const fx = new Fx();
+world.addChild(fx.ground);
 const actors = new Container(); actors.sortableChildren = true; world.addChild(actors);
-fit(); addEventListener('resize', fit);
+world.addChild(fx.top);
+fit(); addEventListener('resize', () => setTimeout(fit, 50));
 
-const dummies = [...find(TEST_ZONE, 'D')].map(p => { const d = dummy(); d.position.set(p.x, p.y + 6); d.zIndex = d.y; actors.addChild(d); return { d, wobble: 0 }; });
 const spawn = find(TEST_ZONE, 'S')[0];
+// dummies from the map plus a pack near spawn to test bounces and AoE
+const dummySpots = [...find(TEST_ZONE, 'D'), ...[[38, -8], [62, 10], [30, 26], [-36, 22], [-50, -6], [55, 36]].map(([dx, dy]) => ({ x: spawn.x + dx, y: spawn.y + dy }))];
+const targets = dummySpots.map(p => { const t = new Target(p.x, p.y + 6); actors.addChild(t.view); return t; });
 
 let cls = 0; let frames = baker.bake(CLASSES[cls].c);
+let shieldIn = true;
+const bakeHero = () => { const c = CLASSES[cls].c; frames = baker.bake(shieldIn ? c : { ...c, equipment: { ...c.equipment, offHand: null } }); };
 const hero = new AnimatedSprite(CharacterBaker.slice(frames, 'idle'));
 hero.anchor.set(0.5, FEET_Y / CELL); hero.position.set(spawn.x, spawn.y); actors.addChild(hero);
 let anim: AnimName = 'idle'; let busy = false; let facing = 1;
@@ -46,10 +65,15 @@ function play(a: AnimName) {
 }
 play('idle');
 hero.onComplete = () => { busy = false; play('idle'); };
+function setShield(inHand: boolean) {
+  shieldIn = inHand; bakeHero();
+  const f = hero.currentFrame, playing = hero.playing; hero.textures = CharacterBaker.slice(frames, anim);
+  if (playing) hero.gotoAndPlay(Math.min(f, hero.totalFrames - 1)); else hero.gotoAndStop(Math.min(f, hero.totalFrames - 1));
+}
 
 // ---- input: WASD/arrows + touch stick ----
 const keys = new Set<string>();
-addEventListener('keydown', e => { if (e.key === ' ') e.preventDefault(); keys.add(e.key.toLowerCase()); if (e.key === ' ') attack(); if (e.key.toLowerCase() === 'e') cast(); });
+addEventListener('keydown', e => { if (e.key === ' ') e.preventDefault(); keys.add(e.key.toLowerCase()); if (e.key === ' ') attack(); if (e.key.toLowerCase() === 'e') cast(); const n = '1234'.indexOf(e.key); if (n >= 0) useSkill(n); });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 const stick = document.getElementById('stick')!, knob = document.getElementById('knob')!;
 const touch = { x: 0, y: 0, id: -1 };
@@ -67,7 +91,31 @@ document.getElementById('cast')!.onpointerdown = cast;
 
 function attack() {
   if (busy || hero.visible === false) return; busy = true; play('melee');
-  for (const t of dummies) { const dx = t.d.x - hero.x, dy = t.d.y - hero.y; if (Math.sign(dx) === facing && Math.abs(dx) < 30 && Math.abs(dy) < 14) t.wobble = 1; }
+  pending.push({ at: 0.22, run: () => { for (const t of targets) { const dx = t.x - hero.x, dy = t.y - hero.y; if (t.alive && Math.sign(dx) === facing && Math.abs(dx) < 30 && Math.abs(dy) < 14) { const crit = Math.random() < 0.2; t.hit(fx, Math.round((20 + Math.random() * 6) * (crit ? 1.8 : 1)), crit, hero.x, hero.y, 3); fx.burst(t.x - facing * 4, t.cy, 8, 80, { size: 1 }); fx.kick(crit ? 2 : 1, crit ? 45 : 25); } } } });
+}
+// ---- skills ----
+const pending: { at: number; run: () => void }[] = [];
+let frozen = false;
+const caster = { x: 0, y: 0, facing: 1 };
+const ctx: Ctx = { fx, targets, caster, actors, setShield };
+let kit: SpellDef[] = []; const cds: number[] = [];
+const skillsEl = document.getElementById('skills')!;
+function setKit(k: SpellDef[]) {
+  kit = k; cds.length = 0; skillsEl.innerHTML = '';
+  k.forEach((sp, i) => {
+    cds[i] = 0;
+    const b = document.createElement('button'); b.className = 'skill'; b.id = `sk${i}`; b.title = sp.name;
+    b.innerHTML = `<img src="${iconURL(sp.icon, 3)}"><span class="cd"></span><small>${sp.name}</small>`;
+    b.onpointerdown = e => { e.preventDefault(); useSkill(i); }; skillsEl.appendChild(b);
+  });
+  document.getElementById('cast')!.style.display = k.length ? 'none' : '';
+}
+function useSkill(i: number) {
+  const sp = kit[i]; if (!sp || busy || cds[i] > 0) return;
+  caster.x = hero.x; caster.y = hero.y; caster.facing = facing;
+  if (sp.canCast && !sp.canCast(ctx)) return;
+  busy = true; cds[i] = sp.cooldown; play(sp.anim);
+  pending.push({ at: sp.delay, run: () => { caster.x = hero.x; caster.y = hero.y; caster.facing = facing; sp.fire(ctx); } });
 }
 function cast() { if (busy) return; busy = true; play('cast'); }
 
@@ -75,9 +123,10 @@ function cast() { if (busy) return; busy = true; play('cast'); }
 const ui = document.getElementById('ui')!;
 CLASSES.forEach((k, i) => {
   const b = document.createElement('button'); b.textContent = k.name; if (i === cls) b.className = 'on';
-  b.onclick = () => { b.blur(); cls = i; frames = baker.bake(k.c); busy = false; play('idle'); Array.from(ui.children).forEach((x, j) => (x.className = j === i ? 'on' : '')); };
+  b.onclick = () => { b.blur(); cls = i; shieldIn = true; bakeHero(); busy = false; play('idle'); setKit(i === 0 ? TEMPLAR_SPELLS : []); Array.from(ui.children).forEach((x, j) => (x.className = j === i ? 'on' : '')); };
   ui.appendChild(b);
 });
+setKit(TEMPLAR_SPELLS);
 const fps = new Text({ text: '', style: { fontFamily: 'monospace', fontSize: 12, fill: 0xe8dcc0 } }); fps.position.set(8, innerHeight - 20);
 app.stage.addChild(fps);
 
@@ -88,9 +137,17 @@ const blocked = (x: number, y: number) => {
     const tx = Math.floor((x + ox) / TILE), ty = Math.floor((y + oy) / TILE);
     if (solid(TEST_ZONE[ty]?.[tx] ?? '#')) return true;
   }
-  return dummies.some(t => Math.abs(t.d.x - x) < 6 && Math.abs(t.d.y - y) < 4);
+  return targets.some(t => t.alive && Math.abs(t.x - x) < 6 && Math.abs(t.y - y) < 4);
 };
 function step() {
+  const dt = 1 / 60;
+  if (!fx.step(dt)) { if (hero.playing) { hero.stop(); frozen = true; } return; }
+  if (frozen) { frozen = false; if (!hero.loop && hero.currentFrame >= hero.totalFrames - 1) hero.onComplete?.(); else hero.play(); }
+  for (let i = pending.length - 1; i >= 0; i--) { pending[i].at -= dt; if (pending[i].at <= 0) { const p = pending.splice(i, 1)[0]; p.run(); } }
+  caster.x = hero.x; caster.y = hero.y; caster.facing = facing;
+  stepSpells(dt);
+  for (const t of targets) t.step(dt);
+  kit.forEach((sp, i) => { if (cds[i] > 0) cds[i] = Math.max(0, cds[i] - dt); const el = document.querySelector<HTMLElement>(`#sk${i} .cd`); if (el) el.style.background = cds[i] > 0 ? `conic-gradient(#0e1116cc ${(cds[i] / sp.cooldown) * 360}deg, transparent 0)` : 'transparent'; });
   let mx = touch.x, my = touch.y;
   if (keys.has('a') || keys.has('arrowleft')) mx = -1; if (keys.has('d') || keys.has('arrowright')) mx = 1;
   if (keys.has('w') || keys.has('arrowup')) my = -1; if (keys.has('s') || keys.has('arrowdown')) my = 1;
@@ -103,13 +160,14 @@ function step() {
   }
   if (!busy) { if (moving && anim !== 'run') play('run'); if (!moving && anim !== 'idle') play('idle'); }
   hero.scale.x = facing; hero.zIndex = hero.y;
-  for (const t of dummies) { t.wobble *= 0.9; t.d.rotation = Math.sin(t.wobble * 20) * t.wobble * 0.25; }
 }
 app.ticker.add(t => {
   acc += t.deltaMS; while (acc >= STEP) { step(); acc -= STEP; }
   // camera: follow hero, clamp to map, snap to whole pixels
-  const vw = app.screen.width / SCALE, vh = app.screen.height / SCALE;
+  const vw = rt.width, vh = rt.height;
   const cx = Math.max(0, Math.min(zone.w * TILE - vw, hero.x - vw / 2)), cy = Math.max(0, Math.min(zone.h * TILE - vh, hero.y - 20 - vh / 2));
-  world.position.set(-Math.round(cx) * SCALE, -Math.round(cy) * SCALE);
+  world.position.set(-Math.round(cx) + fx.shakeX, -Math.round(cy) + fx.shakeY);
+  app.renderer.render({ container: world, target: rt, clear: true });
+  flashLayer.clear(); if (fx.flash > 0.03) flashLayer.rect(0, 0, app.screen.width, app.screen.height).fill({ color: 0xfff0c0, alpha: fx.flash * 0.35 });
   if ((facc += t.deltaMS) > 500) { facc = 0; fps.text = `${Math.round(app.ticker.FPS)} fps`; fps.y = app.screen.height - 20; }
 });
