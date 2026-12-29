@@ -1,5 +1,5 @@
-import { HEAD_ANCHORS } from './headAnchors';
-import { STANCES } from './stances';
+import { HEAD_ANCHORS, HeadAnchor, STANCE_HEAD_ANCHORS } from './headAnchors';
+import { STANCES, StanceFrame } from './stances';
 import { Container, Rectangle, Renderer, RenderTexture, Sprite, Texture } from 'pixi.js';
 import { ANIMS, AnimName, CELL, FEET_Y, POSES, animStart } from './anims';
 import { lookKey, resolveLayers } from './rules';
@@ -35,25 +35,38 @@ export class CharacterBaker {
     return s;
   }
 
-  /** A helm drawn on its own, pinned to the base body's head anchor for frame i. */
-  private helm(art: string, i: number, anchor = HEAD_ANCHORS[i]): Container {
-    const [cx, cy, top, tilt] = anchor;
+  /** A helm drawn on its own, its bottom edge on the strip's collar line (first row below the bare head). */
+  private helm(art: string, anchor: HeadAnchor): Container {
+    const [cx, cy, collar, tilt] = anchor;
     const tex = (tilt === 1 && this.sprites.get(`headCover/${art}_tilt`)) || this.sprites.get(`headCover/${art}`)!;
     const s = new Sprite(tex);
-    if (tilt === 0) { s.position.set(Math.round(cx - tex.width / 2), top - 2); return s; }
+    if (tilt === 0) { s.position.set(Math.round(cx - tex.width / 2), collar - tex.height + 1); return s; }
     s.anchor.set(0.5); s.position.set(Math.round(cx), Math.round(cy));
     if (tilt === 2) s.angle = -90; // lying on his back, crisp 90-degree turn
     return s;
   }
 
-  /** Frame k of a stance's attack, dressed in the equipped chest (headless under a real helm) or the bare body. */
-  private stanceFrame(c: Character, layers: Layer[], k: number, helmed: boolean): Texture | undefined {
-    const chest = layers.find(l => l.name === 'chest')?.art;
-    const base = `stances/${c.stance}_melee`;
-    const key = chest ? `${base}_${chest}` : base;
-    const tex = (helmed && this.sprites.get(`${key}_nohead`)) || this.sprites.get(key);
-    if (!tex) return undefined;
-    return new Texture({ source: tex.source, frame: new Rectangle(k * CELL, 0, CELL, CELL) });
+  /** Which stance drawing frame i uses: the attack/cast frame, or the ready pose for idle. */
+  private stanceSlot(c: Character, i: number): { anim: 'melee' | 'cast'; k: number; f: StanceFrame } | undefined {
+    const st = c.stance ? STANCES[c.stance] : undefined;
+    if (!st) return undefined;
+    for (const anim of ['melee', 'cast'] as const) {
+      const fr = st[anim]; const k = i - animStart(anim);
+      if (fr && k >= 0 && k < fr.length) return { anim, k, f: fr[k] };
+    }
+    const idle = i - animStart('idle'), src = st[st.idleFrom];
+    if (src && idle >= 0 && idle < 4) return { anim: st.idleFrom, k: 0, f: src[0] };
+    return undefined;
+  }
+
+  /** The stance strip dressed in the equipped chest (headless under a real helm), else the bare body's. */
+  private stanceStrip(c: Character, anim: string, chest: string | undefined, helmed: boolean): { key: string; tex: Texture } | undefined {
+    const base = `stances/${c.stance}_${anim}`;
+    for (const key of chest ? [`${base}_${chest}`] : [base]) {
+      const tex = (helmed && this.sprites.get(`${key}_nohead`)) || this.sprites.get(key);
+      if (tex) return { key: key.slice('stances/'.length), tex };
+    }
+    return undefined;
   }
 
   bake(c: Character): Texture[] {
@@ -61,7 +74,8 @@ export class CharacterBaker {
     const hit = this.cache.get(key);
     if (hit) return hit;
     // Real body art already includes the bare head.
-    const layers = resolveLayers(c).filter(l => !(l.name === 'head' && this.sprites.has('body/human')));
+    // Real body art already includes the bare head; placeholder hair/beard don't fit it, so they wait for real hair art.
+    const layers = resolveLayers(c).filter(l => !((l.name === 'head' || ((l.name === 'hair' || l.name === 'beard') && !this.sprites.has(`${l.name}/${l.art}`))) && this.sprites.has('body/human')));
     const realBody = (this.sprites.get('body/human')?.width ?? 0) >= POSES.length * CELL; // drawn death frames, no fake rotation
     const chestTex = layers.filter(l => l.name === 'chest').map(l => this.sprites.get(`chest/${l.art}`))[0];
     const realChest = !!chestTex;
@@ -70,21 +84,25 @@ export class CharacterBaker {
     const helmed = layers.some(l => l.name === 'headCover' && this.sprites.has(`headCover/${l.art}`));
     const drawn = chestStrip ? layers.filter(l => l.name !== 'body') : layers;
     const frames: Texture[] = [];
-    const stance = c.stance ? STANCES[c.stance] : undefined;
-    const meleeAt = animStart('melee');
+    const chestId = layers.find(l => l.name === 'chest')?.art;
     for (const [i, pose0] of POSES.entries()) {
       const frame = new Container();
-      // Stance attack frame: its own body/chest drawing, hand anchors and head anchor.
-      const k = i - meleeAt;
-      const stanceTex = stance && k >= 0 && k < stance.melee.length ? this.stanceFrame(c, layers, k, helmed) : undefined;
+      const slot = this.stanceSlot(c, i);
+      const strip = slot && this.stanceStrip(c, slot.anim, chestStrip ? chestId : undefined, helmed);
       let pose = pose0;
-      if (stanceTex && stance) {
-        const s = stance.melee[k];
+      if (slot && strip) {
+        const s = slot.f;
         pose = { ...pose0, bob: 0, lean: 0, main: s.main ?? pose0.main, off: s.off ? { x: Math.round(s.off.x), y: Math.round(s.off.y), angle: 0 } : pose0.off };
       }
+      const head: HeadAnchor = slot && strip ? STANCE_HEAD_ANCHORS[strip.key][slot.k] : HEAD_ANCHORS[chestStrip && chestId ? chestId : 'human'][i];
       for (const l of drawn) {
-        if (l.name === 'headCover' && this.sprites.has(`headCover/${l.art}`)) { frame.addChild(this.helm(l.art, i, stanceTex && stance ? stance.head[k] : undefined)); continue; }
-        if (stanceTex && (l.name === 'body' || l.name === 'chest')) { if (l.name === (chestStrip ? 'chest' : 'body')) frame.addChild(new Sprite(stanceTex)); continue; }
+        if (l.name === 'headCover' && this.sprites.has(`headCover/${l.art}`)) { frame.addChild(this.helm(l.art, head)); continue; }
+        // Weapons only where a stance gives real hand anchors.
+        if (c.stance && (l.name === 'mainHand' || l.name === 'offHand') && !(slot && strip && (l.name === 'mainHand' ? slot.f.main : slot.f.off))) continue;
+        if (slot && strip && (l.name === 'body' || l.name === 'chest')) {
+          if (l.name === (chestStrip ? 'chest' : 'body')) frame.addChild(new Sprite(new Texture({ source: strip.tex.source, frame: new Rectangle(slot.k * CELL, 0, CELL, CELL) })));
+          continue;
+        }
         const part = this.part(l, pose, i, l.name === 'body' && realChest, helmed);
         if (l.name !== 'shadow' && pose.fallen && !realBody) { // fall backwards around the feet
           const pivot = new Container();
