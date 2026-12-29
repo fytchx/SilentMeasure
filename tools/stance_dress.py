@@ -8,9 +8,9 @@ from PIL import Image
 import numpy as np
 RAW,ST,AR=sys.argv[1:4]; N=int(sys.argv[4]) if len(sys.argv)>4 else 5
 OUT=np.array([24,14,20]); SP='../silentmeasure/public/sprites'
-a,bg=load(RAW); _,p,phx=fit(a,1,4,12); _,_,phy=fit(a,0,4,12)
+a,bg=load(RAW); e=a.shape[1]/(N*64); _,p,phx=fit(a,1,e-0.02,e+0.02); _,_,phy=fit(a,0,e-0.02,e+0.02)
 A=np.array(Image.open(f'{SP}/chest/{AR}.png')); pal=np.unique(A[A[...,3]>0][:,:3],axis=0).astype(int)
-B=np.array(Image.open(f'{SP}/stances/{ST}_melee.png'))
+B=np.array(Image.open(f'{SP}/stances/{ST}.png'))
 # figures by column runs
 col=(~bg).sum(0)>2; runs=[];s=None
 for x,v in enumerate(list(col)+[False]):
@@ -32,10 +32,10 @@ for k,(x0,x1) in enumerate(runs):
     d,oy,ox=best; c=np.zeros((64,64,4),'uint8'); c[oy:oy+h,ox:ox+w]=f
     mm=c[...,3]>0; pp=np.pad(mm,1); nb4=pp[:-2,1:-1]&pp[2:,1:-1]&pp[1:-1,:-2]&pp[1:-1,2:]; c[mm&~nb4,:3]=OUT
     cells.append(c); print(k,'diff',d)
-st=np.concatenate(cells,1); Image.fromarray(st).save(f'{SP}/stances/{ST}_melee_{AR}.png')
+st=np.concatenate(cells,1); Image.fromarray(st).save(f'{SP}/stances/{ST}_{AR}.png')
 skinA=skinset(A[:,0:64]); nh=st.copy()
 for k in range(N): sub=nh[:,k*64:(k+1)*64]; sub[headmask(sub.copy(),skinA)]=0
-Image.fromarray(nh).save(f'{SP}/stances/{ST}_melee_{AR}_nohead.png')
+Image.fromarray(nh).save(f'{SP}/stances/{ST}_{AR}_nohead.png')
 H=np.array(Image.open('../silentmeasure/public/sprites/body/human.png')); skinB=skinset(H[:,0:64]); head=[]
 for k in range(N):
     hm=headmask(B[:,k*64:(k+1)*64],skinB); ys,xs=np.where(hm)
