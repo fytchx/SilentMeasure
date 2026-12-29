@@ -2,7 +2,7 @@ import { HEAD_ANCHORS, HeadAnchor, STANCE_HEAD_ANCHORS } from './headAnchors';
 import { STANCES, StanceFrame } from './stances';
 
 /** Face-opening centre inside each open helm sprite (upright, tilted), from tools/helm_open.py. */
-const HELM_FACE: Record<string, [number, number][]> = { stormveil: [[14.1, 7.8], [13.4, 6.7]] };
+const HELM_FACE: Record<string, [number, number][]> = { stormveil: [[17.1, 10.0], [16.9, 7.5]] };
 import { Container, Rectangle, Renderer, RenderTexture, Sprite, Texture } from 'pixi.js';
 import { ANIMS, AnimName, CELL, FEET_Y, POSES, animStart } from './anims';
 import { lookKey, resolveLayers } from './rules';

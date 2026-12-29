@@ -6,7 +6,7 @@ from PIL import Image
 import numpy as np
 from collections import Counter, deque
 RAW,ID,CH,TARGET=sys.argv[1],sys.argv[2],sys.argv[3],int(sys.argv[4])
-a,bg=load(RAW); SP='../silentmeasure/public/sprites'
+a,_=load(RAW); a=a.astype(int); bg=((a-np.array([255,0,255]))**2).sum(-1)<110**2; SP='../silentmeasure/public/sprites'
 S=np.array(Image.open(f'{SP}/chest/{CH}.png')); pal=np.unique(S[S[...,3]>0][:,:3],axis=0).astype(int)
 row=(~bg).sum(1)>2; runs=[];s=None
 for y,v in enumerate(list(row)+[False]):
