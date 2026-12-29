@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { DUMMY, tex, whiteTex } from '../art/pixel';
-import { Fx, HOLY } from '../fx/fx';
+import { Fx, HOLY, Theme } from '../fx/fx';
 
 /** Training dummies with HP, hit flash, knockback, an HP bar and respawn. */
 export class Target {
@@ -20,12 +20,12 @@ export class Target {
   /** Point to aim hits at (centre of the straw body). */
   get cy() { return this.y - 14; }
 
-  hit(fx: Fx, dmg: number, crit: boolean, fromX: number, fromY: number, knock = 2) {
+  hit(fx: Fx, dmg: number, crit: boolean, fromX: number, fromY: number, knock = 2, th: Theme = HOLY) {
     if (!this.alive) return;
     this.hp -= dmg; this.flash = 3; this.wob = 1; this.barT = 2.5;
     const dx = this.x - fromX, dy = this.y - fromY, m = Math.hypot(dx, dy) || 1;
     this.kx += (dx / m) * knock; this.ky += (dy / m) * knock * 0.5;
-    fx.number(this.x, this.y - 30, dmg, crit ? HOLY.pale : HOLY.gold, crit);
+    fx.number(this.x, this.y - 30, dmg, crit ? th.pale : th.gold, crit);
     if (this.hp <= 0) {
       this.dead = 2.2; fx.burst(this.x, this.cy, 26, 70, { ramp: [0xe8d8a0, 0xb89a52, 0x5a3a22], add: false, grav: 120, life: 0.6, size: 2, size1: 1 });
     }

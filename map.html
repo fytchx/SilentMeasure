@@ -19,10 +19,16 @@
   .skill .cd{position:absolute;inset:0;border-radius:50%;pointer-events:none}
   .skill small{position:absolute;left:50%;bottom:-15px;transform:translateX(-50%);white-space:nowrap;font-size:10px;color:#e8dcc0;text-shadow:0 1px 2px #000}
   #sk0{right:144px;bottom:50px} #sk1{right:129px;bottom:112px} #sk2{right:84px;bottom:160px} #sk3{right:24px;bottom:178px}
+  #elems{position:fixed;top:44px;left:8px;right:8px;display:none;gap:4px;flex-wrap:wrap}
+  #elems button{background:#1c222bcc;color:#e8dcc0;border:2px solid #6b5a3a;padding:4px 7px;font:inherit;font-size:11px;opacity:.75}
+  #elems button.on{opacity:1;box-shadow:0 0 6px currentColor}
+  #skills.lab{position:fixed;left:6px;right:6px;bottom:168px;display:grid;grid-template-columns:repeat(4,1fr);gap:20px 6px;justify-items:center}
+  #skills.lab .skill{position:relative;right:auto!important;bottom:auto!important;width:46px;height:46px}
 </style>
 </head>
 <body>
 <div id="ui"></div>
+<div id="elems"></div>
 <div id="stick"><div id="knob"></div></div>
 <button class="act" id="atk">Attack</button>
 <button class="act" id="cast">Cast</button>

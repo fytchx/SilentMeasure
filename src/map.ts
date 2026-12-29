@@ -1,7 +1,8 @@
 import { AnimatedSprite, Application, Assets, Container, Graphics, RenderTexture, Sprite, Text, Texture, TextureSource } from 'pixi.js';
 import { Fx } from './fx/fx';
 import { Target } from './combat/targets';
-import { Ctx, SpellDef, TEMPLAR_SPELLS, stepSpells } from './combat/spells';
+import { Ctx, SpellDef, TEMPLAR_SPELLS, canCast, castSpell, labKit, stepSpells } from './combat/spells';
+import { THEMES } from './fx/fx';
 import { iconURL } from './art/pixel';
 import { CharacterBaker } from './character/baker';
 import { ANIMS, AnimName, CELL, FEET_Y } from './character/anims';
@@ -73,7 +74,7 @@ function setShield(inHand: boolean) {
 
 // ---- input: WASD/arrows + touch stick ----
 const keys = new Set<string>();
-addEventListener('keydown', e => { if (e.key === ' ') e.preventDefault(); keys.add(e.key.toLowerCase()); if (e.key === ' ') attack(); if (e.key.toLowerCase() === 'e') cast(); const n = '1234'.indexOf(e.key); if (n >= 0) useSkill(n); });
+addEventListener('keydown', e => { if (e.key === ' ') e.preventDefault(); keys.add(e.key.toLowerCase()); if (e.key === ' ') attack(); if (e.key.toLowerCase() === 'e') cast(); const n = '12345678'.indexOf(e.key); if (n >= 0) useSkill(n); });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
 const stick = document.getElementById('stick')!, knob = document.getElementById('knob')!;
 const touch = { x: 0, y: 0, id: -1 };
@@ -100,12 +101,12 @@ const caster = { x: 0, y: 0, facing: 1 };
 const ctx: Ctx = { fx, targets, caster, actors, setShield };
 let kit: SpellDef[] = []; const cds: number[] = [];
 const skillsEl = document.getElementById('skills')!;
-function setKit(k: SpellDef[]) {
-  kit = k; cds.length = 0; skillsEl.innerHTML = '';
+function setKit(k: SpellDef[], tint?: number) {
+  kit = k; cds.length = 0; skillsEl.innerHTML = ''; skillsEl.className = tint === undefined ? '' : 'lab';
   k.forEach((sp, i) => {
     cds[i] = 0;
     const b = document.createElement('button'); b.className = 'skill'; b.id = `sk${i}`; b.title = sp.name;
-    b.innerHTML = `<img src="${iconURL(sp.icon, 3)}"><span class="cd"></span><small>${sp.name}</small>`;
+    b.innerHTML = `<img src="${iconURL(sp.icon, 3, tint)}"><span class="cd"></span><small>${sp.name}</small>`;
     b.onpointerdown = e => { e.preventDefault(); useSkill(i); }; skillsEl.appendChild(b);
   });
   document.getElementById('cast')!.style.display = k.length ? 'none' : '';
@@ -113,17 +114,29 @@ function setKit(k: SpellDef[]) {
 function useSkill(i: number) {
   const sp = kit[i]; if (!sp || busy || cds[i] > 0) return;
   caster.x = hero.x; caster.y = hero.y; caster.facing = facing;
-  if (sp.canCast && !sp.canCast(ctx)) return;
+  if (!canCast(ctx, sp, shieldIn)) return;
   busy = true; cds[i] = sp.cooldown; play(sp.anim);
-  pending.push({ at: sp.delay, run: () => { caster.x = hero.x; caster.y = hero.y; caster.facing = facing; sp.fire(ctx); } });
+  pending.push({ at: sp.delay, run: () => { caster.x = hero.x; caster.y = hero.y; caster.facing = facing; castSpell(ctx, sp); } });
 }
 function cast() { if (busy) return; busy = true; play('cast'); }
 
 // ---- class picker ----
 const ui = document.getElementById('ui')!;
+const elems = document.getElementById('elems')!;
+let theme = 'fire';
+function showLab(on: boolean) {
+  elems.innerHTML = ''; elems.style.display = on ? 'flex' : 'none'; if (!on) return;
+  for (const th of Object.values(THEMES)) {
+    const b = document.createElement('button'); b.textContent = th.name; b.style.borderColor = '#' + th.gold.toString(16).padStart(6, '0'); if (th.id === theme) b.className = 'on';
+    b.onclick = () => { b.blur(); theme = th.id; setKit(labKit(theme), th.gold); Array.from(elems.children).forEach(x => (x.className = x === b ? 'on' : '')); };
+    elems.appendChild(b);
+  }
+  setKit(labKit(theme), THEMES[theme].gold);
+}
+CLASSES.push({ name: 'Spell Lab', c: CLASSES[2].c });
 CLASSES.forEach((k, i) => {
   const b = document.createElement('button'); b.textContent = k.name; if (i === cls) b.className = 'on';
-  b.onclick = () => { b.blur(); cls = i; shieldIn = true; bakeHero(); busy = false; play('idle'); setKit(i === 0 ? TEMPLAR_SPELLS : []); Array.from(ui.children).forEach((x, j) => (x.className = j === i ? 'on' : '')); };
+  b.onclick = () => { b.blur(); cls = i; shieldIn = true; bakeHero(); busy = false; play('idle'); setKit(i === 0 ? TEMPLAR_SPELLS : []); showLab(i === 3); Array.from(ui.children).forEach((x, j) => (x.className = j === i ? 'on' : '')); };
   ui.appendChild(b);
 });
 setKit(TEMPLAR_SPELLS);

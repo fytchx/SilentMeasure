@@ -104,6 +104,22 @@ export const MINI_HAMMER = [
   '......o......',
 ];
 
+// Ice spike, point down.
+export const ICICLE = [
+  '..ooooo..',
+  '.ohhwwdo.',
+  'ohwwwwddo',
+  '.ohwwwdo.',
+  '.ohwwwdo.',
+  '..ohwdo..',
+  '..ohwdo..',
+  '..ohwdo..',
+  '...owo...',
+  '...owo...',
+  '...oho...',
+  '....o....',
+];
+
 export const DUMMY = [
   '.....ooooo.....',
   '....oyyyyYo....',
@@ -190,7 +206,7 @@ export function glowTex(): Texture {
   });
 }
 /** Data URL of a sprite at a scale, for HTML skill icons. */
-export function iconURL(rows: string[], scale: number): string {
-  const src = canvasOf(rows, undefined, 1); const c = document.createElement('canvas'); c.width = src.width * scale; c.height = src.height * scale;
+export function iconURL(rows: string[], scale: number, tint?: number): string {
+  const src = canvasOf(rows, tint === undefined ? undefined : ch => (ch === '.' ? undefined : ch === 'o' ? PAL.o : tint), 1); const c = document.createElement('canvas'); c.width = src.width * scale; c.height = src.height * scale;
   const ctx = c.getContext('2d')!; ctx.imageSmoothingEnabled = false; ctx.drawImage(src, 0, 0, c.width, c.height); return c.toDataURL();
 }
