@@ -2,7 +2,7 @@ import { HEAD_ANCHORS, HeadAnchor, STANCE_HEAD_ANCHORS } from './headAnchors';
 import { STANCES, StanceFrame } from './stances';
 
 /** Face-opening centre inside each open helm sprite (upright, tilted), from tools/helm_open.py. */
-const HELM_FACE: Record<string, [number, number][]> = { stormveil: [[9.1, 8.1], [10.4, 6.6]] };
+const HELM_FACE: Record<string, [number, number][]> = { stormveil: [[14.1, 7.8], [13.4, 6.7]] };
 import { Container, Rectangle, Renderer, RenderTexture, Sprite, Texture } from 'pixi.js';
 import { ANIMS, AnimName, CELL, FEET_Y, POSES, animStart } from './anims';
 import { lookKey, resolveLayers } from './rules';
@@ -46,7 +46,7 @@ export class CharacterBaker {
     const face = HELM_FACE[art];
     if (face && tilt !== 2) { // open helm: centre its face opening on the face
       const [fx, fy] = face[tilt === 1 && this.sprites.has(`headCover/${art}_tilt`) ? 1 : 0];
-      s.position.set(Math.round(cx + 1 - fx), Math.round(cy - fy)); return s;
+      s.position.set(Math.round(cx + 2 - fx), Math.round(cy - fy)); return s;
     }
     if (tilt === 0) { s.position.set(Math.round(cx - tex.width / 2), collar - tex.height + 1); return s; }
     s.anchor.set(0.5); s.position.set(Math.round(cx), Math.round(cy));
