@@ -28,7 +28,7 @@ for (const tx of [40, 140]) { bg.circle(tx, 40, 14).fill({ color: 0xff9a3c, alph
 app.stage.addChild(bg);
 
 // Real art: add 'layer/art' keys here as Gemini pieces land (files in public/sprites/<layer>/<art>.png).
-const SPRITES = ['body/human', 'chest/robe', 'chest/plate', 'chest/judgment', 'chest/wrathbound', 'chest/stormveil', 'chest/judgment_nohead', 'chest/wrathbound_nohead', 'headCover/judgment', 'headCover/wrathbound', 'headCover/judgment_tilt', 'headCover/wrathbound_tilt', 'headCover/stormveil', 'headCover/stormveil_tilt'];
+const SPRITES = ['body/human', 'chest/robe', 'chest/plate', 'chest/judgment', 'chest/wrathbound', 'chest/stormveil', 'chest/stormveil_nohead', 'chest/judgment_nohead', 'chest/wrathbound_nohead', 'headCover/judgment', 'headCover/wrathbound', 'headCover/judgment_tilt', 'headCover/wrathbound_tilt', 'headCover/stormveil', 'headCover/judgment_1h_shield_melee', 'headCover/wrathbound_1h_shield_melee', 'headCover/stormveil_1h_shield_melee'];
 const sprites = new Map<string, Texture>();
 for (const key of SPRITES) {
   try { sprites.set(key, await Assets.load<Texture>(`sprites/${key}.png`)); } catch { /* placeholder fallback */ }

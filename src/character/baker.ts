@@ -54,6 +54,20 @@ export class CharacterBaker {
     return s;
   }
 
+  /** Per-frame helm layer (drawn by Gemini on the base body, cut above the neck). Stance frames use the helm's own
+   *  stance strip; without one, the idle helm is shifted to the stance frame's head as a stopgap. */
+  private helmLayer(art: string, i: number, st: { key: string; k: number; anim: string } | undefined, stance?: string): Container {
+    const tex = this.sprites.get(`headCover/${art}`)!;
+    if (tex.width < POSES.length * CELL) return this.helm(art, HEAD_ANCHORS.human[i]); // legacy single sprite
+    const frameTex = (src: Texture, k: number) => new Sprite(new Texture({ source: src.source, frame: new Rectangle(k * CELL, 0, CELL, CELL) }));
+    if (!st) return frameTex(tex, i);
+    const own = this.sprites.get(`headCover/${art}_${stance}_${st.anim}`);
+    if (own) return frameTex(own, st.k);
+    const s = frameTex(tex, 0); const a = HEAD_ANCHORS.human[0], b = STANCE_HEAD_ANCHORS[`${stance}_${st.anim}`]?.[st.k];
+    if (b) s.position.set(Math.round(b[0] - a[0]), Math.round(b[1] - a[1]));
+    return s;
+  }
+
   /** Which stance drawing frame i uses: the attack/cast frame, or the ready pose for idle. */
   private stanceSlot(c: Character, i: number): { anim: 'melee' | 'cast'; k: number; f: StanceFrame } | undefined {
     const st = c.stance ? STANCES[c.stance] : undefined;
@@ -90,7 +104,8 @@ export class CharacterBaker {
     // A full 28-frame chest strip is drawn over the whole posed figure (head included), so the body is skipped.
     const chestStrip = !!chestTex && chestTex.width >= POSES.length * CELL;
     // A closed helm hides the bare head (use headless strips); an open helm keeps the face, drawn through its opening.
-    const helmed = c.equipment.head?.kind !== 'open' && layers.some(l => l.name === 'headCover' && this.sprites.has(`headCover/${l.art}`));
+    // Per-frame helm layers include everything above the neck (an open helm draws its own face), so the bare head is always removed.
+    const helmed = layers.some(l => l.name === 'headCover' && this.sprites.has(`headCover/${l.art}`));
     const drawn = chestStrip ? layers.filter(l => l.name !== 'body') : layers;
     const frames: Texture[] = [];
     const chestId = layers.find(l => l.name === 'chest')?.art;
@@ -105,7 +120,7 @@ export class CharacterBaker {
       }
       const head: HeadAnchor = slot && strip ? STANCE_HEAD_ANCHORS[strip.key][slot.k] : HEAD_ANCHORS[chestStrip && chestId ? chestId : 'human'][i];
       for (const l of drawn) {
-        if (l.name === 'headCover' && this.sprites.has(`headCover/${l.art}`)) { frame.addChild(this.helm(l.art, head)); continue; }
+        if (l.name === 'headCover' && this.sprites.has(`headCover/${l.art}`)) { frame.addChild(this.helmLayer(l.art, i, slot && strip ? { key: strip.key, k: slot.k, anim: slot.anim } : undefined, c.stance)); continue; }
         // Weapons only where a stance gives real hand anchors.
         if (c.stance && (l.name === 'mainHand' || l.name === 'offHand') && !(slot && strip && (l.name === 'mainHand' ? slot.f.main : slot.f.off))) continue;
         if (slot && strip && (l.name === 'body' || l.name === 'chest')) {

@@ -16,7 +16,7 @@ function fit() { SCALE = Math.max(2, Math.round(Math.min(innerWidth / 200, inner
 const SPRITES = ['body/human', 'chest/judgment', 'chest/wrathbound', 'chest/judgment_nohead', 'chest/wrathbound_nohead',
   'headCover/judgment', 'headCover/wrathbound', 'headCover/judgment_tilt', 'headCover/wrathbound_tilt',
   'stances/1h_shield_melee', 'stances/1h_shield_melee_judgment', 'stances/1h_shield_melee_judgment_nohead',
-  'stances/2h_melee', 'stances/2h_melee_wrathbound', 'stances/2h_melee_wrathbound_nohead', 'stances/staff_cast', 'chest/stormveil', 'stances/staff_cast_stormveil', 'stances/staff_cast_stormveil_nohead', 'headCover/stormveil', 'headCover/stormveil_tilt'];
+  'stances/2h_melee', 'stances/2h_melee_wrathbound', 'stances/2h_melee_wrathbound_nohead', 'stances/staff_cast', 'chest/stormveil', 'chest/stormveil_nohead', 'stances/staff_cast_stormveil', 'stances/staff_cast_stormveil_nohead', 'headCover/stormveil', 'headCover/judgment_1h_shield_melee', 'headCover/wrathbound_1h_shield_melee', 'headCover/stormveil_1h_shield_melee'];
 const sprites = new Map<string, Texture>();
 for (const k of SPRITES) { try { sprites.set(k, await Assets.load<Texture>(`sprites/${k}.png`)); } catch { /* missing art */ } }
 const baker = new CharacterBaker(app.renderer, sprites);
