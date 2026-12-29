@@ -1,6 +1,6 @@
 export type HairLength = 'short' | 'long';
 export type BeardStyle = 'none' | 'short' | 'long';
-export type HeadKind = 'helm' | 'hood' | 'crown';
+export type HeadKind = 'helm' | 'hood' | 'crown' | 'open'; // open: helm with a face opening (face shows, hair hidden)
 export type Rarity = 'poor' | 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
 
 export interface Appearance {

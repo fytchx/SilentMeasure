@@ -14,7 +14,7 @@ export function resolveLayers(c: Character): Layer[] {
   layers.push({ name: 'body', art: 'human' });
   if (e.chest) layers.push({ name: 'chest', art: e.chest.id, rarity: e.chest.rarity, dye: e.chest.dye });
 
-  const covered = e.head && (e.head.kind === 'helm' || e.head.kind === 'hood');
+  const covered = e.head && (e.head.kind === 'helm' || e.head.kind === 'hood' || e.head.kind === 'open');
   if (!covered) {
     layers.push({ name: 'head', art: 'human' });
     if (a.beard !== 'none') layers.push({ name: 'beard', art: a.beard, dye: a.hairColor });
