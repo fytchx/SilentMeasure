@@ -28,7 +28,7 @@ for (const tx of [40, 140]) { bg.circle(tx, 40, 14).fill({ color: 0xff9a3c, alph
 app.stage.addChild(bg);
 
 // Real art: add 'layer/art' keys here as Gemini pieces land (files in public/sprites/<layer>/<art>.png).
-const SPRITES = ['body/human', 'chest/robe', 'chest/plate', 'chest/judgment', 'chest/wrathbound', 'chest/judgment_nohead', 'chest/wrathbound_nohead', 'headCover/judgment', 'headCover/wrathbound', 'headCover/judgment_tilt', 'headCover/wrathbound_tilt'];
+const SPRITES = ['body/human', 'chest/robe', 'chest/plate', 'chest/judgment', 'chest/wrathbound', 'chest/stormveil', 'chest/judgment_nohead', 'chest/wrathbound_nohead', 'headCover/judgment', 'headCover/wrathbound', 'headCover/judgment_tilt', 'headCover/wrathbound_tilt'];
 const sprites = new Map<string, Texture>();
 for (const key of SPRITES) {
   try { sprites.set(key, await Assets.load<Texture>(`sprites/${key}.png`)); } catch { /* placeholder fallback */ }
@@ -39,7 +39,7 @@ const baker = new CharacterBaker(app.renderer, sprites);
 const RARITIES: Rarity[] = ['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary'];
 const CHESTS: (GearPiece | null)[] = [null,
   { id: 'robe', rarity: 'uncommon', dye: 'crimson' }, { id: 'robe', rarity: 'rare', dye: 'azure' },
-  { id: 'plate', rarity: 'common', dye: 'ash' }, { id: 'plate', rarity: 'epic', dye: 'gold' }, { id: 'robe', rarity: 'legendary', dye: 'moss' }, { id: 'judgment', rarity: 'epic' }, { id: 'wrathbound', rarity: 'epic' }];
+  { id: 'plate', rarity: 'common', dye: 'ash' }, { id: 'plate', rarity: 'epic', dye: 'gold' }, { id: 'robe', rarity: 'legendary', dye: 'moss' }, { id: 'judgment', rarity: 'epic' }, { id: 'wrathbound', rarity: 'epic' }, { id: 'stormveil', rarity: 'epic' }];
 const HEADS: (HeadPiece | null)[] = [null,
   { id: 'helm', kind: 'helm', rarity: 'rare' }, { id: 'hood', kind: 'hood', rarity: 'uncommon' }, { id: 'crown', kind: 'crown', rarity: 'epic' },
   { id: 'judgment', kind: 'helm', rarity: 'epic' }, { id: 'wrathbound', kind: 'helm', rarity: 'epic' }];

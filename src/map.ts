@@ -16,7 +16,7 @@ function fit() { SCALE = Math.max(2, Math.round(Math.min(innerWidth / 200, inner
 const SPRITES = ['body/human', 'chest/judgment', 'chest/wrathbound', 'chest/judgment_nohead', 'chest/wrathbound_nohead',
   'headCover/judgment', 'headCover/wrathbound', 'headCover/judgment_tilt', 'headCover/wrathbound_tilt',
   'stances/1h_shield_melee', 'stances/1h_shield_melee_judgment', 'stances/1h_shield_melee_judgment_nohead',
-  'stances/2h_melee', 'stances/2h_melee_wrathbound', 'stances/2h_melee_wrathbound_nohead', 'stances/staff_cast'];
+  'stances/2h_melee', 'stances/2h_melee_wrathbound', 'stances/2h_melee_wrathbound_nohead', 'stances/staff_cast', 'chest/stormveil', 'stances/staff_cast_stormveil'];
 const sprites = new Map<string, Texture>();
 for (const k of SPRITES) { try { sprites.set(k, await Assets.load<Texture>(`sprites/${k}.png`)); } catch { /* missing art */ } }
 const baker = new CharacterBaker(app.renderer, sprites);
@@ -26,7 +26,7 @@ const look = { appearance: { hairLength: 'short', hairColor: 'brown', beard: 'no
 const CLASSES: { name: string; c: Character }[] = [
   { name: 'Templar', c: { ...look, stance: '1h_shield', equipment: { chest: { id: 'judgment', rarity: 'epic' }, head: { id: 'judgment', kind: 'helm', rarity: 'epic' }, mainHand: { id: 'sword', rarity: 'rare' }, offHand: { id: 'shield', rarity: 'rare', dye: 'gold' } } } },
   { name: 'Warrior', c: { ...look, stance: '2h', equipment: { chest: { id: 'wrathbound', rarity: 'epic' }, head: { id: 'wrathbound', kind: 'helm', rarity: 'epic' }, mainHand: { id: 'sword', rarity: 'epic' }, offHand: null } } },
-  { name: 'Sorcerer', c: { ...look, stance: 'staff', equipment: { chest: null, head: null, mainHand: { id: 'staff', rarity: 'epic' }, offHand: null } } },
+  { name: 'Sorcerer', c: { ...look, stance: 'staff', equipment: { chest: { id: 'stormveil', rarity: 'epic' }, head: null, mainHand: { id: 'staff', rarity: 'epic' }, offHand: null } } },
 ];
 
 // ---- world ----
