@@ -35,18 +35,29 @@ def frame(i):
             if keep.mean()<0.5: continue
             out[j,k,:3]=np.median(a[ya:yb,xa:xb][keep],axis=0); out[j,k,3]=255
     mm=out[...,3]>0; q=out[mm][:,:3].astype(int); out[mm,:3]=pal[((q[:,None]-pal[None])**2).sum(-1).argmin(1)]
-    H,W=mm.shape; lab=np.zeros((H,W),int); bestc=(0,0); n=0
+    # Components through body AND green cells: a prop crossing a limb must not cut the limb off.
+    conn=mm|green; H,W=mm.shape; lab=np.zeros((H,W),int); sizes={}; n=0
     for y0 in range(H):
         for x0 in range(W):
-            if mm[y0,x0] and not lab[y0,x0]:
+            if conn[y0,x0] and not lab[y0,x0]:
                 n+=1; dq=deque([(y0,x0)]); lab[y0,x0]=n; c=0
                 while dq:
-                    y,x=dq.popleft(); c+=1
+                    y,x=dq.popleft(); c+=mm[y,x]
                     for dy,dx in ((1,0),(-1,0),(0,1),(0,-1)):
                         yy,xx=y+dy,x+dx
-                        if 0<=yy<H and 0<=xx<W and mm[yy,xx] and not lab[yy,xx]: lab[yy,xx]=n; dq.append((yy,xx))
-                if c>bestc[0]: bestc=(c,n)
-    out[lab!=bestc[1]]=0
+                        if 0<=yy<H and 0<=xx<W and conn[yy,xx] and not lab[yy,xx]: lab[yy,xx]=n; dq.append((yy,xx))
+                sizes[n]=c
+    keep=max(sizes,key=sizes.get); out[lab!=keep]=0; green&=(lab==keep)
+    # Fill prop cells that lie inside the body (body on both sides) with the neighbouring body colour.
+    for _ in range(3):
+        a_=out[...,3]>0; fill=[]
+        for y,x in zip(*np.where(green&~a_)):
+            for (dy,dx) in ((0,1),(1,0),(1,1),(1,-1)):
+                l=[(y-k*dy,x-k*dx) for k in (1,2)]; r=[(y+k*dy,x+k*dx) for k in (1,2)]
+                ok=lambda pts:[p for p in pts if 0<=p[0]<H and 0<=p[1]<W and a_[p]]
+                L,R=ok(l),ok(r)
+                if L and R: fill.append((y,x,out[L[0]])); break
+        for y,x,c in fill: out[y,x]=c
     return out,green
 F=[frame(i) for i in IDX]
 bot=max(np.where(f[...,3]>0)[0].max() for f,_ in F)
