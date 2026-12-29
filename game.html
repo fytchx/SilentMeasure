@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>Silent Measure</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0e1116;color:#e8dcc0;font-family:Georgia,serif;touch-action:none;user-select:none}
+  canvas{image-rendering:pixelated;display:block}
+  #top{position:fixed;top:0;left:0;right:0;padding:8px;display:grid;grid-template-columns:1fr auto;gap:4px 10px;pointer-events:none;text-shadow:0 1px 2px #000}
+  .bar{height:12px;background:#180e14;border:2px solid #3a2a22;position:relative}
+  .bar i{position:absolute;left:0;top:0;bottom:0;display:block}
+  #hp i{background:linear-gradient(#e05050,#a02828)} #xp{height:6px} #xp i{background:linear-gradient(#9ae0ff,#3a8ad8)}
+  #hpt{position:absolute;inset:0;font-size:10px;line-height:12px;text-align:center}
+  #time{font-size:18px;text-align:right} #lvl,#kills{font-size:12px;text-align:right}
+  #stick{position:fixed;left:24px;bottom:24px;width:120px;height:120px;border-radius:50%;background:#ffffff10;border:2px solid #ffffff30}
+  #knob{position:absolute;left:38px;top:38px;width:44px;height:44px;border-radius:50%;background:#e8dcc055}
+  .skill{position:fixed;width:58px;height:58px;border-radius:50%;background:#1c222bdd;border:2px solid #c8a24a;padding:0;overflow:visible}
+  .skill img{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);image-rendering:pixelated;max-width:42px;max-height:42px}
+  .skill .cd{position:absolute;inset:0;border-radius:50%;pointer-events:none}
+  .skill small{position:absolute;left:50%;bottom:-15px;transform:translateX(-50%);white-space:nowrap;font-size:10px;color:#e8dcc0;text-shadow:0 1px 2px #000}
+  #sk0{right:96px;bottom:30px} #sk1{right:24px;bottom:84px} #sk2{right:110px;bottom:108px} #sk3{right:40px;bottom:170px}
+  #cards{position:fixed;inset:0;background:#0b0d12d8;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px}
+  #cards h2{margin:0 0 6px;color:#ffd77a;font-size:22px} #cards p{margin:0 0 8px;font-size:14px}
+  #cards button{width:min(320px,86vw);background:#1c222b;border:2px solid #c8a24a;color:#e8dcc0;font:inherit;padding:12px 14px;text-align:left;display:grid;grid-template-columns:1fr auto;gap:2px}
+  #cards button b{font-size:15px;color:#ffe08a} #cards button span{grid-column:1;font-size:13px} #cards button i{grid-row:1/3;grid-column:2;align-self:center;font-size:11px;opacity:.7}
+</style>
+</head>
+<body>
+<div id="top">
+  <div class="bar" id="hp"><i id="hpf"></i><span id="hpt"></span></div><div id="time">0:00</div>
+  <div class="bar" id="xp"><i id="xpf"></i></div><div id="lvl">Lv 1</div>
+  <div></div><div id="kills">0</div>
+</div>
+<div id="stick"><div id="knob"></div></div>
+<div id="skills"></div>
+<div id="cards"></div>
+<script type="module" src="/src/game.ts"></script>
+</body>
+</html>

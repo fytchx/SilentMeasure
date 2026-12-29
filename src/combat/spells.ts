@@ -1,7 +1,7 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { HAMMER, ICICLE, MINI_HAMMER, SHIELD, tex, whiteTex } from '../art/pixel';
 import { Fx, THEMES, Theme, line, ramp, rampOf } from '../fx/fx';
-import { Target } from './targets';
+import { Hittable as Target } from './targets';
 
 /** Universal spell kit. A spell = cooldown + cast animation + ONE behaviour + an element theme (+ optional sprite).
  *  Behaviours: bolt (projectile: chain/bounce/return/pierce), chain (instant arcs), strike (from the sky),

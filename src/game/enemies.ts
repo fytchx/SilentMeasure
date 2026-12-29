@@ -1,0 +1,70 @@
+import { Container, Graphics, Sprite } from 'pixi.js';
+import { Fx, Theme, HOLY } from '../fx/fx';
+import { Hittable } from '../combat/targets';
+import { art } from './assets';
+import { EnemyDef } from './data';
+
+/** One pooled enemy. Same hit() contract as dummies, so every spell works on it. */
+export class Enemy implements Hittable {
+  view = new Container(); body = new Sprite(); white = new Sprite(); bar = new Graphics();
+  def!: EnemyDef; x = 0; y = 0; hp = 0; max = 0; on = false; flash = 0; kx = 0; ky = 0; t = Math.random() * 10; barT = 0;
+  onDeath: (e: Enemy) => void = () => {};
+  constructor() {
+    const sh = new Graphics().ellipse(0, 0, 6, 2).fill({ color: 0, alpha: 0.35 });
+    for (const s of [this.body, this.white]) s.anchor.set(0.5, 1);
+    this.white.blendMode = 'add'; this.view.addChild(sh, this.body, this.white, this.bar); this.view.visible = false;
+  }
+  get alive() { return this.on; }
+  get cy() { return this.y - this.body.height * 0.5; }
+  spawn(def: EnemyDef, x: number, y: number, hpMul: number) {
+    this.def = def; this.x = x; this.y = y; this.max = this.hp = Math.round(def.hp * hpMul); this.on = true; this.kx = this.ky = 0; this.barT = 0;
+    const a = art(def.sprite); this.body.texture = a.frames[0]; this.white.texture = a.white[0]; this.view.visible = true; this.view.alpha = 0;
+  }
+  hit(fx: Fx, dmg: number, crit: boolean, fromX: number, fromY: number, knock = 2, th: Theme = HOLY) {
+    if (!this.on) return;
+    this.hp -= dmg; this.flash = 3; this.barT = 2;
+    const dx = this.x - fromX, dy = this.y - fromY, m = Math.hypot(dx, dy) || 1, k = (knock * 2.2) / this.def.mass;
+    this.kx += (dx / m) * k; this.ky += (dy / m) * k * 0.6;
+    fx.number(this.x, this.y - this.body.height - 4, Math.round(dmg), crit ? th.pale : th.gold, crit);
+    if (this.hp <= 0) {
+      this.on = false; this.view.visible = false;
+      fx.burst(this.x, this.cy, 14, 70, { ramp: [0xd8d0b8, 0x7a8a6a, 0x3a2a2a], add: false, grav: 140, life: 0.5, size: 2, size1: 1 });
+      this.onDeath(this);
+    }
+  }
+}
+
+/** Fixed pool + spatial hash for separation (no allocation per frame). */
+export class Horde {
+  list: Enemy[] = []; private grid = new Map<number, Enemy[]>();
+  constructor(n: number, layer: Container, onDeath: (e: Enemy) => void) {
+    for (let i = 0; i < n; i++) { const e = new Enemy(); e.onDeath = onDeath; layer.addChild(e.view); this.list.push(e); }
+  }
+  get count() { let n = 0; for (const e of this.list) if (e.on) n++; return n; }
+  spawn(def: EnemyDef, x: number, y: number, hpMul: number) { const e = this.list.find(e => !e.on); if (e) e.spawn(def, x, y, hpMul); return e; }
+  clear() { for (const e of this.list) { e.on = false; e.view.visible = false; } }
+  step(dt: number, px: number, py: number, blocked: (x: number, y: number) => boolean) {
+    const C = 12, key = (x: number, y: number) => (Math.floor(x / C) + 1000) * 4096 + Math.floor(y / C) + 1000;
+    this.grid.forEach(a => (a.length = 0));
+    for (const e of this.list) if (e.on) { const k = key(e.x, e.y); let a = this.grid.get(k); if (!a) this.grid.set(k, (a = [])); a.push(e); }
+    for (const e of this.list) {
+      if (!e.on) continue;
+      e.t += dt; e.flash = Math.max(0, e.flash - 1); e.barT -= dt;
+      let dx = px - e.x, dy = py - e.y; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+      let sx = 0, sy = 0; const gx = Math.floor(e.x / C), gy = Math.floor(e.y / C);
+      for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+        const a = this.grid.get((gx + ox + 1000) * 4096 + gy + oy + 1000); if (!a) continue;
+        for (const o of a) { if (o === e) continue; const ex = e.x - o.x, ey = e.y - o.y, dd = Math.hypot(ex, ey), min = e.def.r + o.def.r; if (dd < min && dd > 0.01) { const f = ((min - dd) / min) * (o.def.mass / (e.def.mass + o.def.mass)) * 2; sx += (ex / dd) * f; sy += (ey / dd) * f; } }
+      }
+      const v = e.def.speed * dt, nx = e.x + dx * v + sx * 0.8 + e.kx * 0.5, ny = e.y + dy * v * 0.8 + sy * 0.8 + e.ky * 0.5;
+      e.kx *= 0.82; e.ky *= 0.82;
+      if (!blocked(nx, e.y)) e.x = nx; if (!blocked(e.x, ny)) e.y = ny;
+      const bob = Math.abs(Math.sin(e.t * 8)) ; // stand-in walk: bob + lean
+      e.view.position.set(Math.round(e.x), Math.round(e.y)); e.view.zIndex = e.y; e.view.alpha = Math.min(1, e.view.alpha + dt * 4);
+      e.body.scale.x = e.white.scale.x = dx < 0 ? -1 : 1; e.body.y = e.white.y = -Math.round(bob);
+      e.white.visible = e.flash > 0;
+      e.bar.clear();
+      if (e.barT > 0 && e.def.mass >= 2) { const w = 18, f = Math.max(0, Math.round((e.hp / e.max) * (w - 2))), top = -e.body.height - 4; e.bar.rect(-w / 2, top, w, 3).fill(0x180e14).rect(-w / 2 + 1, top + 1, f, 1).fill(0xc83a3a); }
+    }
+  }
+}

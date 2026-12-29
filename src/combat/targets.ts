@@ -2,6 +2,9 @@ import { Container, Graphics, Sprite } from 'pixi.js';
 import { DUMMY, tex, whiteTex } from '../art/pixel';
 import { Fx, HOLY, Theme } from '../fx/fx';
 
+/** Anything spells can hit (dummies, enemies, bosses). */
+export interface Hittable { x: number; y: number; readonly cy: number; readonly alive: boolean; hit(fx: Fx, dmg: number, crit: boolean, fromX: number, fromY: number, knock?: number, th?: Theme): void; }
+
 /** Training dummies with HP, hit flash, knockback, an HP bar and respawn. */
 export class Target {
   view = new Container();

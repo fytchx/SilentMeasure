@@ -1,0 +1,228 @@
+import { AnimatedSprite, Application, Assets, Container, Graphics, RenderTexture, Sprite, Texture, TextureSource } from 'pixi.js';
+import { Fx, HOLY } from './fx/fx';
+import { Ctx, SpellDef, TEMPLAR_SPELLS, canCast, castSpell, stepSpells } from './combat/spells';
+import { iconURL } from './art/pixel';
+import { CharacterBaker } from './character/baker';
+import { ANIMS, AnimName, CELL, FEET_Y } from './character/anims';
+import { Character } from './character/types';
+import { TILE, bakeZone, find, solid } from './world/tilemap';
+import { makeField } from './game/zone';
+import { ART_SLOTS, CARDS, Card, ENEMIES, Stats, xpNeed } from './game/data';
+import { art, loadArt } from './game/assets';
+import { Enemy, Horde } from './game/enemies';
+
+TextureSource.defaultOptions.scaleMode = 'nearest';
+const app = new Application();
+await app.init({ background: 0x0e1116, antialias: false, resolution: 1, resizeTo: window });
+document.body.prepend(app.canvas);
+let SCALE = 3;
+let rt = RenderTexture.create({ width: 8, height: 8, scaleMode: 'nearest' });
+const view = new Sprite(rt); app.stage.addChild(view);
+const flashLayer = new Graphics(); flashLayer.blendMode = 'add'; app.stage.addChild(flashLayer);
+function fit() {
+  SCALE = Math.max(2, Math.round(Math.min(innerWidth / 200, innerHeight / 300)));
+  rt.destroy(true); rt = RenderTexture.create({ width: Math.ceil(app.screen.width / SCALE), height: Math.ceil(app.screen.height / SCALE), scaleMode: 'nearest' });
+  view.texture = rt; view.scale.set(SCALE);
+}
+
+const SPRITES = ['body/human', 'chest/judgment', 'stances/1h_shield_melee', 'stances/1h_shield_melee_judgment'];
+const sprites = new Map<string, Texture>();
+for (const k of SPRITES) { try { sprites.set(k, await Assets.load<Texture>(`sprites/${k}.png`)); } catch { /* missing */ } }
+await loadArt(ART_SLOTS);
+const baker = new CharacterBaker(app.renderer, sprites);
+const TEMPLAR: Character = { appearance: { hairLength: 'short', hairColor: 'brown', beard: 'none' }, stance: '1h_shield', equipment: { chest: { id: 'judgment', rarity: 'epic' }, head: null, mainHand: { id: 'sword', rarity: 'rare' }, offHand: { id: 'shield', rarity: 'rare', dye: 'gold' } } };
+
+// ---- world ----
+const MAP = makeField();
+const world = new Container();
+const zone = bakeZone(app.renderer, MAP);
+world.addChild(new Sprite(zone.texture));
+const fx = new Fx(); world.addChild(fx.ground);
+const actors = new Container(); actors.sortableChildren = true; world.addChild(actors);
+world.addChild(fx.top);
+fit(); addEventListener('resize', () => setTimeout(fit, 50));
+// Swarms: cap screen shake and hitstop so a hundred hits don't freeze the game.
+const rawKick = fx.kick.bind(fx); let kickBudget = 0;
+fx.kick = (s: number, h = 0, f = 0) => { const allowStop = kickBudget <= 0 && h >= 50; if (allowStop) kickBudget = 0.25; rawKick(Math.min(s, 3), allowStop ? Math.min(h, 70) : 0, f); };
+
+const spawn = find(MAP, 'S')[0];
+const tileSolid = (x: number, y: number) => solid(MAP[Math.floor(y / TILE)]?.[Math.floor(x / TILE)] ?? '#');
+const blocked = (x: number, y: number) => { for (const [ox, oy] of [[-4, -2], [4, -2], [-4, 2], [4, 2]]) if (tileSolid(x + ox, y + oy)) return true; return false; };
+
+// ---- hero ----
+let shieldIn = true; let frames = baker.bake(TEMPLAR);
+const bakeHero = () => { frames = baker.bake(shieldIn ? TEMPLAR : { ...TEMPLAR, equipment: { ...TEMPLAR.equipment, offHand: null } }); };
+const hero = new AnimatedSprite(CharacterBaker.slice(frames, 'idle'));
+hero.anchor.set(0.5, FEET_Y / CELL); actors.addChild(hero);
+let anim: AnimName = 'idle'; let busy = false; let facing = 1;
+function play(a: AnimName) { const d = ANIMS.find(x => x.name === a)!; anim = a; hero.textures = CharacterBaker.slice(frames, a); hero.animationSpeed = d.fps / 60; hero.loop = d.loop; hero.gotoAndPlay(0); }
+hero.onComplete = () => { busy = false; play('idle'); };
+function setShield(inHand: boolean) {
+  shieldIn = inHand; bakeHero(); const f = hero.currentFrame, playing = hero.playing; hero.textures = CharacterBaker.slice(frames, anim);
+  if (playing) hero.gotoAndPlay(Math.min(f, hero.totalFrames - 1)); else hero.gotoAndStop(Math.min(f, hero.totalFrames - 1));
+}
+
+// ---- run state ----
+const S: Stats = { maxHp: 200, hp: 200, speed: 62, atkDmg: 22, atkEvery: 0.85, magnet: 26 };
+let kit: SpellDef[] = []; const cds: number[] = []; const picks = new Map<string, number>();
+let time = 0, kills = 0, lvl = 1, xp = 0, iframes = 0, atkT = 0, spawnT = 0, paused = false, over = false, pendingLevels = 0;
+const pending: { at: number; run: () => void }[] = [];
+const horde = new Horde(260, actors, e => { kills++; dropGem(e.x, e.y, e.def.xp); });
+const caster = { x: 0, y: 0, facing: 1 };
+const ctx: Ctx = { fx, targets: horde.list, caster, actors, setShield };
+
+// ---- xp gems (pooled) ----
+type Gem = { s: Sprite; x: number; y: number; v: number; on: boolean; pull: boolean };
+const gems: Gem[] = Array.from({ length: 400 }, () => { const s = new Sprite(art('pickups/xp_gem').frames[0]); s.anchor.set(0.5, 1); s.visible = false; actors.addChild(s); return { s, x: 0, y: 0, v: 0, on: false, pull: false }; });
+function dropGem(x: number, y: number, v: number) { const g = gems.find(g => !g.on) ?? gems[0]; Object.assign(g, { x, y, v, on: true, pull: false }); g.s.visible = true; g.s.scale.set(v >= 5 ? 1.6 : 1); }
+
+// ---- input ----
+const keys = new Set<string>();
+addEventListener('keydown', e => { keys.add(e.key.toLowerCase()); const n = '1234'.indexOf(e.key); if (n >= 0) useSkill(n); });
+addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
+const stick = document.getElementById('stick')!, knob = document.getElementById('knob')!;
+const touch = { x: 0, y: 0, id: -1 };
+function stickMove(e: PointerEvent) {
+  const r = stick.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+  const m = Math.hypot(dx, dy), max = r.width / 2; if (m > max) { dx *= max / m; dy *= max / m; }
+  touch.x = dx / max; touch.y = dy / max; knob.style.transform = `translate(${dx}px,${dy}px)`;
+}
+stick.addEventListener('pointerdown', e => { touch.id = e.pointerId; stick.setPointerCapture(e.pointerId); stickMove(e); });
+stick.addEventListener('pointermove', e => e.pointerId === touch.id && stickMove(e));
+const release = () => { touch.id = -1; touch.x = touch.y = 0; knob.style.transform = ''; };
+stick.addEventListener('pointerup', release); stick.addEventListener('pointercancel', release);
+
+// ---- skills ----
+const skillsEl = document.getElementById('skills')!;
+function setKit(k: SpellDef[]) {
+  kit = k; cds.length = 0; skillsEl.innerHTML = '';
+  k.forEach((sp, i) => {
+    cds[i] = 0; const b = document.createElement('button'); b.className = 'skill'; b.id = `sk${i}`;
+    b.innerHTML = `<img src="${iconURL(sp.icon, 3)}"><span class="cd"></span><small>${sp.name}</small>`;
+    b.onpointerdown = e => { e.preventDefault(); useSkill(i); }; skillsEl.appendChild(b);
+  });
+}
+const syncCaster = () => { caster.x = hero.x; caster.y = hero.y; caster.facing = facing; };
+function useSkill(i: number) {
+  const sp = kit[i]; if (!sp || busy || cds[i] > 0 || paused || over) return;
+  aimAtNearest(); syncCaster(); if (!canCast(ctx, sp, shieldIn)) return;
+  busy = true; cds[i] = sp.cooldown; play(sp.anim);
+  pending.push({ at: sp.delay, run: () => { syncCaster(); castSpell(ctx, sp); } });
+}
+function nearestEnemy(range: number) { let b: Enemy | undefined, bd = range; for (const e of horde.list) if (e.on) { const d = Math.hypot(e.x - hero.x, (e.y - hero.y) * 1.25); if (d < bd) { bd = d; b = e; } } return b; }
+function aimAtNearest() { const e = nearestEnemy(140); if (e && Math.abs(e.x - hero.x) > 2) facing = Math.sign(e.x - hero.x); }
+
+// auto attack: holy sword arc on the nearest side
+function autoAttack() {
+  const e = nearestEnemy(34); if (!e) return false;
+  facing = Math.sign(e.x - hero.x) || facing;
+  if (!busy) { busy = true; play('melee'); }
+  pending.push({ at: busy ? 0.12 : 0.2, run: () => {
+    const X = hero.x + facing * 14, Y = hero.y - 12;
+    for (let i = 0; i < 9; i++) { const a = -1.1 + i * 0.28; fx.emit({ x: hero.x + facing * Math.cos(a) * 18, y: Y + Math.sin(a) * 12, vx: facing * 20, life: 0.18, size: 2, size1: 1, ramp: [HOLY.white, HOLY.pale, HOLY.gold] }); }
+    for (const t of horde.list) if (t.on && Math.abs(t.x - X) < 18 && Math.abs(t.y - hero.y) < 14) { const crit = Math.random() < 0.15; t.hit(fx, S.atkDmg * (0.9 + Math.random() * 0.2) * (crit ? 1.8 : 1), crit, hero.x, hero.y, 2.5); }
+  } });
+  return true;
+}
+
+// ---- HUD ----
+const $ = (id: string) => document.getElementById(id)!;
+function hud() {
+  $('hpf').style.width = `${(Math.max(0, S.hp) / S.maxHp) * 100}%`; $('hpt').textContent = `${Math.max(0, Math.ceil(S.hp))} / ${S.maxHp}`;
+  $('xpf').style.width = `${(xp / xpNeed(lvl)) * 100}%`; $('lvl').textContent = `Lv ${lvl}`;
+  const m = Math.floor(time / 60), s = Math.floor(time % 60); $('time').textContent = `${m}:${String(s).padStart(2, '0')}`; $("kills").textContent = `${kills} kills`;
+}
+function offerCards() {
+  paused = true; const pool = CARDS.filter(c => (picks.get(c.id) ?? 0) < c.max);
+  const choice: Card[] = []; while (choice.length < 3 && pool.length) choice.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  const box = $('cards'); box.innerHTML = `<h2>Level ${lvl}</h2>`; box.style.display = 'flex';
+  for (const c of choice) {
+    const b = document.createElement('button'); const n = picks.get(c.id) ?? 0;
+    b.innerHTML = `<b>${c.name}</b><span>${c.text}</span><i>${n}/${c.max}</i>`;
+    b.onclick = () => { c.apply(kit, S); picks.set(c.id, n + 1); box.style.display = 'none'; pendingLevels--; if (pendingLevels > 0) offerCards(); else paused = false; hud(); };
+    box.appendChild(b);
+  }
+}
+function gameOver() {
+  over = true; const box = $('cards'); box.style.display = 'flex';
+  const m = Math.floor(time / 60), s = Math.floor(time % 60);
+  box.innerHTML = `<h2>You fell</h2><p>Survived ${m}:${String(s).padStart(2, '0')} · ${kills} kills · Level ${lvl}</p>`;
+  const b = document.createElement('button'); b.innerHTML = '<b>Try again</b>'; b.onclick = () => { box.style.display = 'none'; reset(); }; box.appendChild(b);
+}
+function reset() {
+  horde.clear(); for (const g of gems) { g.on = false; g.s.visible = false; }
+  Object.assign(S, { maxHp: 200, hp: 200, speed: 62, atkDmg: 22, atkEvery: 0.85, magnet: 26 });
+  time = kills = xp = atkT = spawnT = pendingLevels = 0; lvl = 1; iframes = 0; paused = over = false; picks.clear();
+  setKit(structuredClone(TEMPLAR_SPELLS.map(s => ({ ...s, icon: s.icon }))) as SpellDef[]);
+  hero.position.set(spawn.x, spawn.y); hero.alpha = 1; shieldIn = true; bakeHero(); busy = false; play('idle'); hud();
+}
+
+// ---- spawning ----
+function spawnTick(dt: number) {
+  const min = time / 60, rate = 1.1 + min * 1.6, cap = Math.min(240, 40 + min * 45);
+  spawnT += dt * rate;
+  while (spawnT >= 1) {
+    spawnT -= 1; if (horde.count >= cap) continue;
+    const pool = ENEMIES.filter(e => time >= e.from), tot = pool.reduce((a, e) => a + e.weight, 0); let r = Math.random() * tot;
+    const def = pool.find(e => (r -= e.weight) < 0) ?? pool[0];
+    const n = def.id === 'ghoul' && Math.random() < 0.3 ? 4 : 1; // small packs
+    const a = Math.random() * Math.PI * 2, R = Math.hypot(rt.width, rt.height) / 2 + 16;
+    for (let k = 0; k < n; k++) {
+      const x = hero.x + Math.cos(a) * R + (Math.random() - 0.5) * 20, y = hero.y + Math.sin(a) * R * 0.9 + (Math.random() - 0.5) * 20;
+      if (!blocked(x, y) && x > TILE && y > TILE && x < zone.w * TILE - TILE && y < zone.h * TILE - TILE) horde.spawn(def, x, y, 1 + min * 0.22);
+    }
+  }
+}
+
+// ---- simulation ----
+const STEP = 1000 / 60; let acc = 0, frozen = false;
+function step() {
+  const dt = 1 / 60;
+  if (paused || over) { if (hero.playing) hero.stop(); frozen = true; return; }
+  if (!fx.step(dt)) { if (hero.playing) { hero.stop(); frozen = true; } return; }
+  if (frozen) { frozen = false; if (!hero.loop && hero.currentFrame >= hero.totalFrames - 1) hero.onComplete?.(); else hero.play(); }
+  time += dt; kickBudget -= dt; iframes -= dt;
+  for (let i = pending.length - 1; i >= 0; i--) { pending[i].at -= dt; if (pending[i].at <= 0) pending.splice(i, 1)[0].run(); }
+  syncCaster(); stepSpells(dt); spawnTick(dt);
+  horde.step(dt, hero.x, hero.y, blocked);
+  if ((atkT -= dt) <= 0) atkT = autoAttack() ? S.atkEvery : 0.1;
+  // contact damage
+  if (iframes <= 0) for (const e of horde.list) if (e.on && Math.abs(e.x - hero.x) < e.def.r + 4 && Math.abs(e.y - hero.y) < 5) {
+    S.hp -= e.def.dmg; iframes = 0.5; fx.number(hero.x, hero.y - 50, e.def.dmg, 0xff4a3a); fx.kick(2, 0); hero.tint = 0xff8080;
+    if (S.hp <= 0) { hero.alpha = 0.4; gameOver(); } break;
+  }
+  if (iframes < 0.35) hero.tint = 0xffffff;
+  // gems
+  for (const g of gems) {
+    if (!g.on) continue; const dx = hero.x - g.x, dy = hero.y - 8 - g.y, d = Math.hypot(dx, dy);
+    if (d < S.magnet) g.pull = true;
+    if (g.pull) { const v = Math.min(d, 160 * dt + (S.magnet - Math.min(d, S.magnet)) * 0.05); g.x += (dx / (d || 1)) * v; g.y += (dy / (d || 1)) * v; }
+    if (d < 5) { g.on = false; g.s.visible = false; xp += g.v; while (xp >= xpNeed(lvl)) { xp -= xpNeed(lvl); lvl++; pendingLevels++; } }
+    g.s.position.set(Math.round(g.x), Math.round(g.y + Math.sin(time * 4 + g.x) * 1)); g.s.zIndex = g.y - 1;
+  }
+  if (pendingLevels > 0 && !paused) { fx.ring(hero.x, hero.y, 4, 30, 0.4, HOLY.pale, 2); offerCards(); }
+  kit.forEach((sp, i) => { if (cds[i] > 0) cds[i] = Math.max(0, cds[i] - dt); const el = document.querySelector<HTMLElement>(`#sk${i} .cd`); if (el) el.style.background = cds[i] > 0 ? `conic-gradient(#0e1116cc ${(cds[i] / sp.cooldown) * 360}deg, transparent 0)` : 'transparent'; });
+  // movement: never locked by attacks or casts (survivor rule)
+  let mx = touch.x, my = touch.y;
+  if (keys.has('a') || keys.has('arrowleft')) mx = -1; if (keys.has('d') || keys.has('arrowright')) mx = 1;
+  if (keys.has('w') || keys.has('arrowup')) my = -1; if (keys.has('s') || keys.has('arrowdown')) my = 1;
+  const m = Math.hypot(mx, my), moving = m > 0.2;
+  if (moving) {
+    const v = (S.speed / 60) * Math.min(1, m) / m, nx = hero.x + mx * v, ny = hero.y + my * v * 0.8;
+    if (!blocked(nx, hero.y)) hero.x = nx; if (!blocked(hero.x, ny)) hero.y = ny;
+    if (!busy && Math.abs(mx) > 0.15) facing = Math.sign(mx);
+  }
+  if (!busy) { if (moving && anim !== 'run') play('run'); if (!moving && anim !== 'idle') play('idle'); }
+  hero.scale.x = facing; hero.zIndex = hero.y;
+  if (Math.floor(time * 10) !== Math.floor((time - dt) * 10)) hud();
+}
+reset();
+(window as any).__game = { S, get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; } };
+app.ticker.add(t => {
+  acc += t.deltaMS; if (acc > 250) acc = 250; while (acc >= STEP) { step(); acc -= STEP; }
+  const vw = rt.width, vh = rt.height;
+  const cx = Math.max(0, Math.min(zone.w * TILE - vw, hero.x - vw / 2)), cy = Math.max(0, Math.min(zone.h * TILE - vh, hero.y - 20 - vh / 2));
+  world.position.set(-Math.round(cx) + fx.shakeX, -Math.round(cy) + fx.shakeY);
+  app.renderer.render({ container: world, target: rt, clear: true });
+  flashLayer.clear(); if (fx.flash > 0.03) flashLayer.rect(0, 0, app.screen.width, app.screen.height).fill({ color: 0xfff0c0, alpha: fx.flash * 0.35 });
+});
