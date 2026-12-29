@@ -155,6 +155,7 @@ function reset() {
   time = kills = xp = atkT = spawnT = pendingLevels = 0; lvl = 1; iframes = 0; paused = over = false; picks.clear();
   setKit(structuredClone(TEMPLAR_SPELLS.map(s => ({ ...s, icon: s.icon }))) as SpellDef[]);
   hero.position.set(spawn.x, spawn.y); hero.alpha = 1; shieldIn = true; bakeHero(); busy = false; play('idle'); hud();
+  hpx = hero.x; hpy = hero.y;
 }
 
 // ---- spawning ----
@@ -175,9 +176,10 @@ function spawnTick(dt: number) {
 }
 
 // ---- simulation ----
-const STEP = 1000 / 60; let acc = 0, frozen = false;
+const STEP = 1000 / 60; let acc = 0, frozen = false, hpx = 0, hpy = 0;
 function step() {
   const dt = 1 / 60;
+  hpx = hero.x; hpy = hero.y;
   if (paused || over) { if (hero.playing) hero.stop(); frozen = true; return; }
   if (!fx.step(dt)) { if (hero.playing) { hero.stop(); frozen = true; } return; }
   if (frozen) { frozen = false; if (!hero.loop && hero.currentFrame >= hero.totalFrames - 1) hero.onComplete?.(); else hero.play(); }
@@ -220,9 +222,15 @@ reset();
 (window as any).__game = { S, get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; } };
 app.ticker.add(t => {
   acc += t.deltaMS; if (acc > 250) acc = 250; while (acc >= STEP) { step(); acc -= STEP; }
+  // Render between the last two sim steps, so 90/120 Hz screens and uneven frames stay smooth.
+  const a = paused || over ? 1 : acc / STEP, rx = hero.x, ry = hero.y;
+  const lx = Math.round(hpx + (rx - hpx) * a), ly = Math.round(hpy + (ry - hpy) * a);
+  hero.position.set(lx, ly); horde.lerp(a);
   const vw = rt.width, vh = rt.height;
-  const cx = Math.max(0, Math.min(zone.w * TILE - vw, hero.x - vw / 2)), cy = Math.max(0, Math.min(zone.h * TILE - vh, hero.y - 20 - vh / 2));
-  world.position.set(-Math.round(cx) + fx.shakeX, -Math.round(cy) + fx.shakeY);
+  // Camera locked to the hero's drawn pixel, so the hero never wobbles against the ground.
+  const cx = Math.max(0, Math.min(zone.w * TILE - vw, lx - Math.floor(vw / 2))), cy = Math.max(0, Math.min(zone.h * TILE - vh, ly - 20 - Math.floor(vh / 2)));
+  world.position.set(-cx + fx.shakeX, -cy + fx.shakeY);
   app.renderer.render({ container: world, target: rt, clear: true });
+  hero.position.set(rx, ry);
   flashLayer.clear(); if (fx.flash > 0.03) flashLayer.rect(0, 0, app.screen.width, app.screen.height).fill({ color: 0xfff0c0, alpha: fx.flash * 0.35 });
 });

@@ -7,7 +7,7 @@ import { EnemyDef } from './data';
 /** One pooled enemy. Same hit() contract as dummies, so every spell works on it. */
 export class Enemy implements Hittable {
   view = new Container(); body = new Sprite(); white = new Sprite(); bar = new Graphics();
-  def!: EnemyDef; x = 0; y = 0; hp = 0; max = 0; on = false; flash = 0; kx = 0; ky = 0; t = Math.random() * 10; barT = 0;
+  def!: EnemyDef; x = 0; y = 0; px = 0; py = 0; hp = 0; max = 0; on = false; flash = 0; kx = 0; ky = 0; t = Math.random() * 10; barT = 0;
   onDeath: (e: Enemy) => void = () => {};
   constructor() {
     const sh = new Graphics().ellipse(0, 0, 6, 2).fill({ color: 0, alpha: 0.35 });
@@ -17,7 +17,7 @@ export class Enemy implements Hittable {
   get alive() { return this.on; }
   get cy() { return this.y - this.body.height * 0.5; }
   spawn(def: EnemyDef, x: number, y: number, hpMul: number) {
-    this.def = def; this.x = x; this.y = y; this.max = this.hp = Math.round(def.hp * hpMul); this.on = true; this.kx = this.ky = 0; this.barT = 0;
+    this.def = def; this.x = this.px = x; this.y = this.py = y; this.max = this.hp = Math.round(def.hp * hpMul); this.on = true; this.kx = this.ky = 0; this.barT = 0;
     const a = art(def.sprite); this.body.texture = a.frames[0]; this.white.texture = a.white[0]; this.view.visible = true; this.view.alpha = 0;
   }
   hit(fx: Fx, dmg: number, crit: boolean, fromX: number, fromY: number, knock = 2, th: Theme = HOLY) {
@@ -41,10 +41,13 @@ export class Horde {
     for (let i = 0; i < n; i++) { const e = new Enemy(); e.onDeath = onDeath; layer.addChild(e.view); this.list.push(e); }
   }
   get count() { let n = 0; for (const e of this.list) if (e.on) n++; return n; }
+  /** Draw enemies between their last two sim positions (a = 0..1) so motion is smooth at any refresh rate. */
+  lerp(a: number) { for (const e of this.list) if (e.on) e.view.position.set(Math.round(e.px + (e.x - e.px) * a), Math.round(e.py + (e.y - e.py) * a)); }
   spawn(def: EnemyDef, x: number, y: number, hpMul: number) { const e = this.list.find(e => !e.on); if (e) e.spawn(def, x, y, hpMul); return e; }
   clear() { for (const e of this.list) { e.on = false; e.view.visible = false; } }
   step(dt: number, px: number, py: number, blocked: (x: number, y: number) => boolean) {
     const C = 12, key = (x: number, y: number) => (Math.floor(x / C) + 1000) * 4096 + Math.floor(y / C) + 1000;
+    for (const e of this.list) { e.px = e.x; e.py = e.y; }
     this.grid.forEach(a => (a.length = 0));
     for (const e of this.list) if (e.on) { const k = key(e.x, e.y); let a = this.grid.get(k); if (!a) this.grid.set(k, (a = [])); a.push(e); }
     for (const e of this.list) {
