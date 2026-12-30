@@ -1,3 +1,4 @@
+import { Lighting } from './fx/lighting';
 import { AnimatedSprite, Application, Assets, Container, Graphics, RenderTexture, Sprite, Texture, TextureSource } from 'pixi.js';
 import { Fx, HOLY } from './fx/fx';
 import { Ctx, SpellDef, TEMPLAR_SPELLS, canCast, castSpell, stepSpells } from './combat/spells';
@@ -38,14 +39,20 @@ const world = new Container();
 const zone = bakeZone(app.renderer, MAP);
 world.addChild(new Sprite(zone.texture));
 const fx = new Fx(); world.addChild(fx.ground);
+const light = new Lighting();
 const actors = new Container(); actors.sortableChildren = true; world.addChild(actors);
-world.addChild(fx.top);
+world.addChild(light.view); world.addChild(fx.top);
 fit(); addEventListener('resize', () => setTimeout(fit, 50));
 // Swarms: cap screen shake and hitstop so a hundred hits don't freeze the game.
 const rawKick = fx.kick.bind(fx); let kickBudget = 0;
 fx.kick = (s: number, h = 0, f = 0) => { const allowStop = kickBudget <= 0 && h >= 50; if (allowStop) kickBudget = 0.25; rawKick(Math.min(s, 3), allowStop ? Math.min(h, 70) : 0, f); };
 
 const spawn = find(MAP, 'S')[0];
+for (const t of find(MAP, 'T')) light.add({ x: t.x, y: t.y + 2, color: 0xffa64a, radius: 72, power: 1.9, flicker: 1 });
+// Spell glows light up the world (and the hero/enemies) for a moment.
+const rawGlow = fx.glow.bind(fx);
+fx.glow = (x, y, r, c, a = 1, layer = 'top', life = 0) => { if (light.lights.length < 40) light.add({ x, y, color: c, radius: Math.max(24, r * 1.8), power: Math.min(1, a), ttl: Math.max(0.15, life || 0.25) }); return rawGlow(x, y, r, c, a, layer, life); };
+const heroLight = light.add({ x: 0, y: 0, color: 0x6a6050, radius: 46 });
 const tileSolid = (x: number, y: number) => solid(MAP[Math.floor(y / TILE)]?.[Math.floor(x / TILE)] ?? '#');
 const blocked = (x: number, y: number) => { for (const [ox, oy] of [[-4, -2], [4, -2], [-4, 2], [4, 2]]) if (tileSolid(x + ox, y + oy)) return true; return false; };
 
@@ -219,7 +226,7 @@ function step() {
   if (Math.floor(time * 10) !== Math.floor((time - dt) * 10)) hud();
 }
 reset();
-(window as any).__game = { S, get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; } };
+(window as any).__game = { S, hero, torches: find(MAP, 'T'), get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; } };
 app.ticker.add(t => {
   acc += t.deltaMS; if (acc > 250) acc = 250; while (acc >= STEP) { step(); acc -= STEP; }
   // Render between the last two sim steps, so 90/120 Hz screens and uneven frames stay smooth.
@@ -230,6 +237,8 @@ app.ticker.add(t => {
   // Camera locked to the hero's drawn pixel, so the hero never wobbles against the ground.
   const cx = Math.max(0, Math.min(zone.w * TILE - vw, lx - Math.floor(vw / 2))), cy = Math.max(0, Math.min(zone.h * TILE - vh, ly - 20 - Math.floor(vh / 2)));
   world.position.set(-cx + fx.shakeX, -cy + fx.shakeY);
+  heroLight.x = lx; heroLight.y = ly - 14;
+  light.update(app.renderer, vw, vh, cx, cy, t.deltaMS / 1000);
   app.renderer.render({ container: world, target: rt, clear: true });
   hero.position.set(rx, ry);
   flashLayer.clear(); if (fx.flash > 0.03) flashLayer.rect(0, 0, app.screen.width, app.screen.height).fill({ color: 0xfff0c0, alpha: fx.flash * 0.35 });
