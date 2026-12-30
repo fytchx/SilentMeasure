@@ -62,7 +62,11 @@ export class Horde {
       const v = e.def.speed * dt, nx = e.x + dx * v + sx * 0.8 + e.kx * 0.5, ny = e.y + dy * v * 0.8 + sy * 0.8 + e.ky * 0.5;
       e.kx *= 0.82; e.ky *= 0.82;
       if (!blocked(nx, e.y)) e.x = nx; if (!blocked(e.x, ny)) e.y = ny;
-      const bob = Math.abs(Math.sin(e.t * 8)) ; // stand-in walk: bob + lean
+      // Real art: play its walk strip (fps scales with speed); stand-ins get a bob instead.
+      const a = art(e.def.sprite), n = a.frames.length;
+      let bob = 0;
+      if (n > 1) { const f = Math.floor(e.t * (3 + e.def.speed / 8)) % n; e.body.texture = a.frames[f]; e.white.texture = a.white[f]; }
+      else bob = Math.abs(Math.sin(e.t * 8));
       e.view.position.set(Math.round(e.x), Math.round(e.y)); e.view.zIndex = e.y; e.view.alpha = Math.min(1, e.view.alpha + dt * 4);
       e.body.scale.x = e.white.scale.x = dx < 0 ? -1 : 1; e.body.y = e.white.y = -Math.round(bob);
       e.white.visible = e.flash > 0;

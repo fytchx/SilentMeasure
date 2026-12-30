@@ -2,9 +2,11 @@
 export interface EnemyDef { id: string; name: string; sprite: string; frames?: number; hp: number; speed: number; dmg: number; xp: number; r: number; mass: number; from: number; weight: number; }
 
 export const ENEMIES: EnemyDef[] = [
-  { id: 'ghoul', name: 'Ghoul', sprite: 'enemies/ghoul', hp: 40, speed: 26, dmg: 8, xp: 1, r: 5, mass: 1, from: 0, weight: 10 },
-  { id: 'skeleton', name: 'Bonewalker', sprite: 'enemies/skeleton', hp: 30, speed: 40, dmg: 7, xp: 1, r: 5, mass: 0.8, from: 45, weight: 6 },
-  { id: 'brute', name: 'Gravebrute', sprite: 'enemies/brute', hp: 260, speed: 18, dmg: 18, xp: 5, r: 8, mass: 4, from: 100, weight: 1.5 },
+  { id: 'ghoul', name: 'Ghoul', sprite: 'enemies/ghoul', hp: 40, speed: 26, dmg: 8, xp: 1, r: 7, mass: 1, from: 0, weight: 10 },
+  { id: 'skeleton', name: 'Bonewalker', sprite: 'enemies/skeleton', hp: 30, speed: 40, dmg: 7, xp: 1, r: 7, mass: 0.8, from: 45, weight: 6 },
+  { id: 'brute', name: 'Gravebrute', sprite: 'enemies/brute', hp: 260, speed: 18, dmg: 18, xp: 5, r: 13, mass: 4, from: 100, weight: 1.5 },
+  // Ash Wisp: floating chaser for now; its shadow bolt (spec: 3.5 s cd, 12 dmg) comes with ranged enemies.
+  { id: 'wisp', name: 'Ash Wisp', sprite: 'enemies/wisp', hp: 55, speed: 32, dmg: 9, xp: 2, r: 6, mass: 0.6, from: 150, weight: 4 },
 ];
 
 // --- pixel stand-ins (replaced by PNGs when they exist) ---
@@ -24,7 +26,8 @@ export const BRUTE = [
 export const GEM = ['..o..', '.oco.', 'ochCo', '.oCo.', '..o..'];
 
 export const ART_SLOTS = [
-  { key: 'enemies/ghoul', fallback: GHOUL }, { key: 'enemies/skeleton', fallback: SKELETON }, { key: 'enemies/brute', fallback: BRUTE },
+  { key: 'enemies/ghoul', frames: 4, fallback: GHOUL }, { key: 'enemies/skeleton', frames: 4, fallback: SKELETON }, { key: 'enemies/brute', frames: 4, fallback: BRUTE },
+  { key: 'enemies/wisp', frames: 4, fallback: GHOUL }, { key: 'enemies/vael', frames: 4, fallback: BRUTE },
   { key: 'pickups/xp_gem', fallback: GEM },
 ];
 
