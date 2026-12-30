@@ -9,7 +9,7 @@ async def main():
         if VIDEO: kw.update(record_video_dir='/tmp/gvid', record_video_size={'width': 412, 'height': 800})
         ctx = await b.new_context(**kw); pg = await ctx.new_page()
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: m.type == 'error' and errs.append(m.text))
-        await pg.goto('http://127.0.0.1:4173/game.html'); await pg.wait_for_timeout(2500)
+        await pg.goto('http://127.0.0.1:4173/game.html'); await pg.wait_for_timeout(3500); await pg.click('#begin')
         await pg.evaluate('__game.time = 110; __game.S.hp = __game.S.maxHp = 9999')
         dirs = ['d', 's', 'a', 'w']; shot = 0
         for i in range(40):

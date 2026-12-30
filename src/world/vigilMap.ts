@@ -1,0 +1,48 @@
+import { Assets, Container, Sprite, Texture } from 'pixi.js';
+import type { Fx } from '../fx/fx';
+import type { Lighting } from '../fx/lighting';
+
+/** A baked map: ground chunks (public/maps/<id>/g_x_y.png), props as y-sorted sprites, collision rows, regions, objectives.
+ *  Built offline by tools/build_vigil.py; any prop key maps to public/sprites/props/<key>.png, so new art drops in. */
+export interface MapProp { k: string; x: number; y: number; f?: number; id?: string; lit?: boolean }
+export interface MapObjective { id: string; name: string; region: string; at: string[]; icon: string; pct: number }
+export interface GameMap {
+  name: string; w: number; h: number; tile: number; chunk: number; spawn: { x: number; y: number };
+  regions: Record<string, { name: string; c: [number, number] }>; objectives: MapObjective[]; props: MapProp[]; solid: string[];
+}
+export interface LoadedMap { def: GameMap; ground: Container; props: Sprite[]; flames: { x: number; y: number }[]; byId: Map<string, MapProp>;
+  solidAt(x: number, y: number): boolean; slowAt(x: number, y: number): boolean; }
+
+export async function loadMap(id: string, actors: Container, light: Lighting): Promise<LoadedMap> {
+  const def: GameMap = await (await fetch(`maps/${id}/map.json`)).json();
+  const ground = new Container(); const n = Math.ceil((def.w * def.tile) / def.chunk);
+  const jobs: Promise<void>[] = [];
+  for (let cy = 0; cy < n; cy++) for (let cx = 0; cx < n; cx++) jobs.push(Assets.load<Texture>(`maps/${id}/g_${cx}_${cy}.png`).then(t => {
+    t.source.scaleMode = 'nearest'; const s = new Sprite(t); s.position.set(cx * def.chunk, cy * def.chunk); s.cullable = true; ground.addChild(s);
+  }));
+  const keys = [...new Set(def.props.filter(p => p.k !== 'marker').map(p => p.k))];
+  const tex = new Map<string, Texture>();
+  await Promise.all([...jobs, ...keys.map(async k => { try { const t = await Assets.load<Texture>(`sprites/props/${k}.png`); t.source.scaleMode = 'nearest'; tex.set(k, t); } catch { /* missing art: skipped */ } })]);
+  const props: Sprite[] = []; const flames: { x: number; y: number }[] = []; const byId = new Map<string, MapProp>();
+  for (const p of def.props) {
+    if (p.id) byId.set(p.id, p);
+    const t = tex.get(p.k); if (!t) continue;
+    const s = new Sprite(t); s.anchor.set(0.5, 1); s.position.set(p.x, p.y + 4); s.zIndex = p.y; s.cullable = true; if (p.f) s.scale.x = -1;
+    actors.addChild(s); props.push(s);
+    if (p.lit) { light.add({ x: p.x, y: p.y - 14, color: 0xffa64a, radius: 80, power: 1.8, flicker: 1 }); flames.push({ x: p.x, y: p.y - 18 }); }
+    if (p.k === 'waystone') light.add({ x: p.x, y: p.y - 30, color: 0x8a8460, radius: 44, power: 0.8 });
+  }
+  const T = def.tile, row = (y: number) => def.solid[Math.floor(y / T)];
+  return { def, ground, props, flames, byId,
+    solidAt: (x, y) => (row(y)?.[Math.floor(x / T)] ?? '#') === '#',
+    slowAt: (x, y) => row(y)?.[Math.floor(x / T)] === '~' };
+}
+
+/** Brazier fire: a few rising embers per lit brazier near the camera. */
+export function stepFlames(fx: Fx, flames: { x: number; y: number }[], cx: number, cy: number, vw: number, vh: number) {
+  for (const f of flames) {
+    if (f.x < cx - 20 || f.x > cx + vw + 20 || f.y < cy - 40 || f.y > cy + vh + 40) continue;
+    if (Math.random() < 0.6) fx.emit({ x: f.x + (Math.random() - 0.5) * 7, y: f.y + 2, vx: (Math.random() - 0.5) * 6, vy: -18 - Math.random() * 16, life: 0.35 + Math.random() * 0.3,
+      size: 2, size1: 1, ramp: [0xfff2c0, 0xffd060, 0xff9a3c, 0xd8501e, 0x7a2a14, 0x2a1410], drag: 1 });
+  }
+}

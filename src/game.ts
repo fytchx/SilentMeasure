@@ -6,8 +6,9 @@ import { iconURL } from './art/pixel';
 import { CharacterBaker } from './character/baker';
 import { ANIMS, AnimName, CELL, FEET_Y } from './character/anims';
 import { Character } from './character/types';
-import { TILE, bakeZone, find, solid } from './world/tilemap';
-import { makeField } from './game/zone';
+import { TILE } from './world/tilemap';
+import { loadMap, stepFlames } from './world/vigilMap';
+import { Minimap } from './ui/minimap';
 import { ART_SLOTS, CARDS, Card, ENEMIES, Stats, xpNeed } from './game/data';
 import { art, loadArt } from './game/assets';
 import { Enemy, Horde } from './game/enemies';
@@ -34,26 +35,26 @@ const baker = new CharacterBaker(app.renderer, sprites);
 const TEMPLAR: Character = { appearance: { hairLength: 'short', hairColor: 'brown', beard: 'none' }, stance: '1h_shield', equipment: { chest: { id: 'judgment', rarity: 'epic' }, head: null, mainHand: { id: 'sword', rarity: 'rare' }, offHand: { id: 'shield', rarity: 'rare', dye: 'gold' } } };
 
 // ---- world ----
-const MAP = makeField();
 const world = new Container();
-const zone = bakeZone(app.renderer, MAP);
-world.addChild(new Sprite(zone.texture));
 const fx = new Fx(); world.addChild(fx.ground);
 const light = new Lighting();
 const actors = new Container(); actors.sortableChildren = true; world.addChild(actors);
 world.addChild(light.view); world.addChild(fx.top);
+const map = await loadMap('vigil', actors, light); world.addChildAt(map.ground, 0);
+const zone = { w: map.def.w, h: map.def.h };
+const mmImg = new Image(); mmImg.src = 'maps/vigil/minimap.png'; await mmImg.decode();
+const minimap = new Minimap(map, mmImg);
 fit(); addEventListener('resize', () => setTimeout(fit, 50));
 // Swarms: cap screen shake and hitstop so a hundred hits don't freeze the game.
 const rawKick = fx.kick.bind(fx); let kickBudget = 0;
 fx.kick = (s: number, h = 0, f = 0) => { const allowStop = kickBudget <= 0 && h >= 50; if (allowStop) kickBudget = 0.25; rawKick(Math.min(s, 3), allowStop ? Math.min(h, 70) : 0, f); };
 
-const spawn = find(MAP, 'S')[0];
-for (const t of find(MAP, 'T')) light.add({ x: t.x, y: t.y + 2, color: 0xffa64a, radius: 72, power: 1.9, flicker: 1 });
+const spawn = map.def.spawn;
 // Spell glows light up the world (and the hero/enemies) for a moment.
 const rawGlow = fx.glow.bind(fx);
-fx.glow = (x, y, r, c, a = 1, layer = 'top', life = 0) => { if (light.lights.length < 40) light.add({ x, y, color: c, radius: Math.max(24, r * 1.8), power: Math.min(1, a), ttl: Math.max(0.15, life || 0.25) }); return rawGlow(x, y, r, c, a, layer, life); };
+fx.glow = (x, y, r, c, a = 1, layer = 'top', life = 0) => { if (light.lights.length < 60) light.add({ x, y, color: c, radius: Math.max(24, r * 1.8), power: Math.min(1, a), ttl: Math.max(0.15, life || 0.25) }); return rawGlow(x, y, r, c, a, layer, life); };
 const heroLight = light.add({ x: 0, y: 0, color: 0x6a6050, radius: 46 });
-const tileSolid = (x: number, y: number) => solid(MAP[Math.floor(y / TILE)]?.[Math.floor(x / TILE)] ?? '#');
+const tileSolid = (x: number, y: number) => map.solidAt(x, y);
 const blocked = (x: number, y: number) => { for (const [ox, oy] of [[-4, -2], [4, -2], [-4, 2], [4, 2]]) if (tileSolid(x + ox, y + oy)) return true; return false; };
 
 // ---- hero ----
@@ -183,6 +184,7 @@ function spawnTick(dt: number) {
 }
 
 // ---- simulation ----
+let camX = 0, camY = 0, mmT = 0;
 const STEP = 1000 / 60; let acc = 0, frozen = false, hpx = 0, hpy = 0;
 function step() {
   const dt = 1 / 60;
@@ -193,6 +195,7 @@ function step() {
   time += dt; kickBudget -= dt; iframes -= dt;
   for (let i = pending.length - 1; i >= 0; i--) { pending[i].at -= dt; if (pending[i].at <= 0) pending.splice(i, 1)[0].run(); }
   syncCaster(); stepSpells(dt); spawnTick(dt);
+  stepFlames(fx, map.flames, camX, camY, rt.width, rt.height); minimap.reveal(hero.x, hero.y);
   horde.step(dt, hero.x, hero.y, blocked);
   if ((atkT -= dt) <= 0) atkT = autoAttack() ? S.atkEvery : 0.1;
   // contact damage
@@ -217,7 +220,7 @@ function step() {
   if (keys.has('w') || keys.has('arrowup')) my = -1; if (keys.has('s') || keys.has('arrowdown')) my = 1;
   const m = Math.hypot(mx, my), moving = m > 0.2;
   if (moving) {
-    const v = (S.speed / 60) * Math.min(1, m) / m, nx = hero.x + mx * v, ny = hero.y + my * v * 0.8;
+    const v = (S.speed / 60) * Math.min(1, m) / m * (map.slowAt(hero.x, hero.y) ? 0.7 : 1), nx = hero.x + mx * v, ny = hero.y + my * v * 0.8;
     if (!blocked(nx, hero.y)) hero.x = nx; if (!blocked(hero.x, ny)) hero.y = ny;
     if (!busy && Math.abs(mx) > 0.15) facing = Math.sign(mx);
   }
@@ -225,8 +228,9 @@ function step() {
   hero.scale.x = facing; hero.zIndex = hero.y;
   if (Math.floor(time * 10) !== Math.floor((time - dt) * 10)) hud();
 }
-reset();
-(window as any).__game = { S, hero, torches: find(MAP, 'T'), get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; } };
+reset(); paused = true;
+document.getElementById('begin')!.onclick = () => { document.getElementById('title')!.style.display = 'none'; paused = false; };
+(window as any).__game = { S, hero, torches: map.flames, map, get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; } };
 app.ticker.add(t => {
   acc += t.deltaMS; if (acc > 250) acc = 250; while (acc >= STEP) { step(); acc -= STEP; }
   // Render between the last two sim steps, so 90/120 Hz screens and uneven frames stay smooth.
@@ -236,7 +240,8 @@ app.ticker.add(t => {
   const vw = rt.width, vh = rt.height;
   // Camera locked to the hero's drawn pixel, so the hero never wobbles against the ground.
   const cx = Math.max(0, Math.min(zone.w * TILE - vw, lx - Math.floor(vw / 2))), cy = Math.max(0, Math.min(zone.h * TILE - vh, ly - 20 - Math.floor(vh / 2)));
-  world.position.set(-cx + fx.shakeX, -cy + fx.shakeY);
+  world.position.set(-cx + fx.shakeX, -cy + fx.shakeY); camX = cx; camY = cy;
+  if ((mmT += t.deltaMS) > 66) { mmT = 0; minimap.draw(rx, ry, time, horde.list.filter(e => e.on).map(e => ({ x: e.x, y: e.y, elite: e.def.mass >= 2 }))); }
   heroLight.x = lx; heroLight.y = ly - 14;
   light.update(app.renderer, vw, vh, cx, cy, t.deltaMS / 1000);
   app.renderer.render({ container: world, target: rt, clear: true });
