@@ -1,27 +1,28 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { Fx, Theme, HOLY } from '../fx/fx';
-import { Hittable } from '../combat/targets';
+import { Hittable, JUDGED_AMP } from '../combat/targets';
 import { art } from './assets';
 import { EnemyDef } from './data';
 
 /** One pooled enemy. Same hit() contract as dummies, so every spell works on it. */
 export class Enemy implements Hittable {
   view = new Container(); body = new Sprite(); white = new Sprite(); bar = new Graphics();
-  def!: EnemyDef; x = 0; y = 0; px = 0; py = 0; hp = 0; max = 0; on = false; flash = 0; kx = 0; ky = 0; t = Math.random() * 10; barT = 0;
+  def!: EnemyDef; x = 0; y = 0; px = 0; py = 0; hp = 0; max = 0; on = false; flash = 0; kx = 0; ky = 0; t = Math.random() * 10; barT = 0; judged = 0; empowered = false; rune = new Graphics();
   onDeath: (e: Enemy) => void = () => {};
   constructor() {
     const sh = new Graphics().ellipse(0, 0, 6, 2).fill({ color: 0, alpha: 0.35 });
     for (const s of [this.body, this.white]) s.anchor.set(0.5, 1);
-    this.white.blendMode = 'add'; this.view.addChild(sh, this.body, this.white, this.bar); this.view.visible = false;
+    this.white.blendMode = 'add'; this.rune.blendMode = 'add'; this.view.addChild(sh, this.body, this.white, this.bar, this.rune); this.view.visible = false;
   }
   get alive() { return this.on; }
   get cy() { return this.y - this.body.height * 0.5; }
   spawn(def: EnemyDef, x: number, y: number, hpMul: number) {
-    this.def = def; this.x = this.px = x; this.y = this.py = y; this.max = this.hp = Math.round(def.hp * hpMul); this.on = true; this.kx = this.ky = 0; this.barT = 0;
+    this.def = def; this.x = this.px = x; this.y = this.py = y; this.max = this.hp = Math.round(def.hp * hpMul); this.on = true; this.kx = this.ky = 0; this.barT = 0; this.judged = 0; this.empowered = false; this.body.tint = 0xffffff;
     const a = art(def.sprite); this.body.texture = a.frames[0]; this.white.texture = a.white[0]; this.view.visible = true; this.view.alpha = 0;
   }
   hit(fx: Fx, dmg: number, crit: boolean, fromX: number, fromY: number, knock = 2, th: Theme = HOLY) {
     if (!this.on) return;
+    if (this.judged > 0) dmg *= JUDGED_AMP;
     this.hp -= dmg; this.flash = 3; this.barT = 2;
     const dx = this.x - fromX, dy = this.y - fromY, m = Math.hypot(dx, dy) || 1, k = (knock * 2.2) / this.def.mass;
     this.kx += (dx / m) * k; this.ky += (dy / m) * k * 0.6;
@@ -70,6 +71,13 @@ export class Horde {
       e.view.position.set(Math.round(e.x), Math.round(e.y)); e.view.zIndex = e.y; e.view.alpha = Math.min(1, e.view.alpha + dt * 4);
       e.body.scale.x = e.white.scale.x = dx < 0 ? -1 : 1; e.body.y = e.white.y = -Math.round(bob);
       e.white.visible = e.flash > 0;
+      // Judged: a gold rune floats over the head while the mark lasts
+      e.judged = Math.max(0, e.judged - dt); e.rune.clear();
+      if (e.judged > 0) {
+        const top = -Math.round(e.body.height) - 6 + Math.round(Math.sin(e.t * 6)), a = e.judged < 1 ? (Math.sin(e.t * 30) > 0 ? 1 : 0.3) : 1;
+        e.rune.rect(-1, top - 4, 2, 7).fill({ color: 0xfff0b0, alpha: a }).rect(-3, top - 2, 6, 1).fill({ color: 0xffd060, alpha: a })
+          .rect(-3, top + 3, 6, 1).fill({ color: 0xffd060, alpha: 0.8 * a }).rect(-4, top - 4, 1, 1).fill({ color: 0xffb040, alpha: a }).rect(3, top - 4, 1, 1).fill({ color: 0xffb040, alpha: a });
+      }
       e.bar.clear();
       if (e.barT > 0 && e.def.mass >= 2) { const w = 18, f = Math.max(0, Math.round((e.hp / e.max) * (w - 2))), top = -e.body.height - 4; e.bar.rect(-w / 2, top, w, 3).fill(0x180e14).rect(-w / 2 + 1, top + 1, f, 1).fill(0xc83a3a); }
     }

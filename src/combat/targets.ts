@@ -3,7 +3,10 @@ import { DUMMY, tex, whiteTex } from '../art/pixel';
 import { Fx, HOLY, Theme } from '../fx/fx';
 
 /** Anything spells can hit (dummies, enemies, bosses). */
-export interface Hittable { x: number; y: number; readonly cy: number; readonly alive: boolean; hit(fx: Fx, dmg: number, crit: boolean, fromX: number, fromY: number, knock?: number, th?: Theme): void; }
+export interface Hittable { x: number; y: number; readonly cy: number; readonly alive: boolean; judged: number; hit(fx: Fx, dmg: number, crit: boolean, fromX: number, fromY: number, knock?: number, th?: Theme): void; }
+
+/** Judged enemies take this much more damage from everything (Templar Holy core mark). */
+export const JUDGED_AMP = 1.1;
 
 /** Training dummies with HP, hit flash, knockback, an HP bar and respawn. */
 export class Target {
@@ -11,7 +14,7 @@ export class Target {
   private body = new Sprite(tex(DUMMY, 'dummy'));
   private white = new Sprite(whiteTex(DUMMY, 'dummy'));
   private bar = new Graphics();
-  hp: number; flash = 0; kx = 0; ky = 0; wob = 0; dead = 0; barT = 0;
+  hp: number; flash = 0; kx = 0; ky = 0; wob = 0; dead = 0; barT = 0; judged = 0;
   constructor(public x: number, public y: number, public max = 900) {
     this.hp = max;
     const sh = new Graphics().ellipse(0, 0, 7, 2).fill({ color: 0x000000, alpha: 0.35 });
@@ -25,6 +28,7 @@ export class Target {
 
   hit(fx: Fx, dmg: number, crit: boolean, fromX: number, fromY: number, knock = 2, th: Theme = HOLY) {
     if (!this.alive) return;
+    if (this.judged > 0) dmg = Math.round(dmg * JUDGED_AMP);
     this.hp -= dmg; this.flash = 3; this.wob = 1; this.barT = 2.5;
     const dx = this.x - fromX, dy = this.y - fromY, m = Math.hypot(dx, dy) || 1;
     this.kx += (dx / m) * knock; this.ky += (dy / m) * knock * 0.5;
@@ -35,6 +39,7 @@ export class Target {
   }
 
   step(dt: number) {
+    this.judged = Math.max(0, this.judged - dt);
     this.flash = Math.max(0, this.flash - 1); this.wob *= 0.88; this.kx *= 0.8; this.ky *= 0.8; this.barT -= dt;
     if (this.dead > 0) { this.dead -= dt; if (this.dead <= 0) this.hp = this.max; }
     const v = this.view; v.position.set(Math.round(this.x + this.kx), Math.round(this.y + this.ky)); v.zIndex = this.y;

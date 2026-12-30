@@ -12,11 +12,11 @@ export interface Ctx { fx: Fx; targets: Target[]; caster: Caster; actors: Contai
 
 type Common = { theme: string; dmg: number };
 export type Behaviour =
-  | ({ kind: 'bolt'; sprite?: string; speed: number; hits: number; bounceRange: number; returns?: boolean; pierce?: boolean; size?: number } & Common)
+  | ({ kind: 'bolt'; sprite?: string; speed: number; hits: number; bounceRange: number; returns?: boolean; pierce?: boolean; size?: number; judgedBounce?: number } & Common)
   | ({ kind: 'chain'; hits: number; range: number } & Common)
-  | ({ kind: 'strike'; sprite?: string; splash: number; count?: number } & Common)
-  | ({ kind: 'zone'; radius: number; duration: number; tick: number; follow?: boolean } & Common)
-  | ({ kind: 'orbit'; sprite?: string; count: number; radius: number; duration: number; tick: number } & Common)
+  | ({ kind: 'strike'; sprite?: string; splash: number; count?: number; brand?: number } & Common)
+  | ({ kind: 'zone'; radius: number; duration: number; tick: number; follow?: boolean; deathBurst?: { radius: number; dmg: number; brand: number } } & Common)
+  | ({ kind: 'orbit'; sprite?: string; count: number; radius: number; duration: number; tick: number; perJudged?: { dmg: number; radius: number; cap: number; range: number } } & Common)
   | ({ kind: 'nova'; radius: number } & Common)
   | ({ kind: 'wave'; range: number; width: number } & Common);
 
@@ -36,6 +36,27 @@ export function nearest(targets: Target[], x: number, y: number, range: number, 
   return best;
 }
 const inZone = (t: Target, x: number, y: number, r: number) => t.alive && dist(x, y, t.x, t.y) <= r;
+
+// ---------------- Judged (Templar Holy mark) ----------------
+/** Brand a target Judged for s seconds (refreshes, never shortens). */
+export function brand(fx: Fx, t: Target, s: number) {
+  if (!t.alive || s <= 0) return; const fresh = t.judged <= 0; t.judged = Math.max(t.judged, s);
+  if (fresh) { const th = THEMES.holy; fx.ring(t.x, t.y, 2, 10, 0.25, th.pale, 1, 'ground', th); for (let i = 0; i < 5; i++) fx.emit({ x: t.x + (Math.random() - 0.5) * 8, y: t.cy, vy: -30 - Math.random() * 20, life: 0.35, size: 1, h: 3, ramp: [th.white, th.gold, th.amber] }); }
+}
+/** Live zones with a death burst (Hallowed Ground): enemies dying inside erupt in holy fire. */
+const burstZones: { x: number; y: number; r: number; burst: { radius: number; dmg: number; brand: number }; th: Theme }[] = [];
+let burstCtx: Ctx | undefined;
+/** Call when any enemy dies (from anything). */
+export function onKill(x: number, y: number) {
+  const c = burstCtx; if (!c) return;
+  for (const z of burstZones) if (dist(z.x, z.y, x, y) <= z.r) {
+    const { fx } = c, th = z.th, R = z.burst.radius;
+    fx.ring(x, y, 2, R, 0.3, th.pale, 2, 'ground', th); fx.glow(x, y - 6, R, th.amber, 0.8, 'ground', 0.3);
+    fx.burst(x, y - 6, 18, 120, { size: 2, size1: 1, ramp: rampOf(th), vy: -40, grav: 90 }); for (let i = 0; i < 6; i++) mote(fx, th, x + (Math.random() - 0.5) * R, y - Math.random() * 8, 'top', 2);
+    fx.after(0.05, () => {}, () => { for (const tg of c.targets) if (inZone(tg, x, y, R)) { const r = roll(z.burst.dmg); tg.hit(fx, r.dmg, r.crit, x, y, 2, th); brand(fx, tg, z.burst.brand); } });
+    break;
+  }
+}
 
 /** Loose element particle (flame tongue, snowflake, spark, bubble, drip) at a point. */
 function mote(fx: Fx, th: Theme, x: number, y: number, layer: 'ground' | 'top' = 'top', strength = 1) {
@@ -67,7 +88,7 @@ function bolt(c: Ctx, b: Extract<Behaviour, { kind: 'bolt' }>) {
   const { view, sprite } = body(c, th, b.sprite, b.size);
   const light = fx.glow(0, 0, b.sprite ? 11 : 13, th.gold, b.sprite ? 0.45 : 0.7);
   if (b.returns && b.sprite === 'shield') c.setShield(false);
-  let x = c.caster.x + c.caster.facing * 10, y = c.caster.y - 22, spin = 0, hits = 0, target = first, back = false, speed = b.speed, n = 0;
+  let x = c.caster.x + c.caster.facing * 10, y = c.caster.y - 22, spin = 0, hits = 0, target = first, back = false, speed = b.speed, n = 0, cap = b.hits;
   const tx = x + c.caster.facing * 110, ty = y;
   const struck = new Set<Target>();
   live.push(dt => {
@@ -81,10 +102,11 @@ function bolt(c: Ctx, b: Extract<Behaviour, { kind: 'bolt' }>) {
       x = gx; y = gy;
       if (back) { fx.burst(x, y, 10, 50, { ramp: rampOf(th) }); fx.ring(c.caster.x, c.caster.y, 2, 12, 0.25, th.pale, 1, 'ground', th); if (b.sprite === 'shield') c.setShield(true); return end(); }
       if (target) {
+        if (b.judgedBounce && target.judged > 0) { cap += b.judgedBounce; fx.glow(x, y, 14, th.white, 1, 'top', 0.15); }
         const r = roll(b.dmg); target.hit(fx, r.dmg, r.crit, x - dx, y - dy, 3, th); struck.add(target); hits++;
         fx.burst(x, y, 16, 110, { size: 2, size1: 1, ramp: rampOf(th) }); fx.ring(target.x, target.y, 3, 16, 0.3, th.gold, 2, 'ground', th);
         fx.glow(x, y, 22, th.pale, 0.9, 'top', 0.25); fx.kick(r.crit ? 3 : 1.5, r.crit ? 60 : 35);
-        target = hits < b.hits ? nearest(c.targets, x, y, b.bounceRange, struck) : undefined;
+        target = hits < cap ? nearest(c.targets, x, y, b.bounceRange, struck) : undefined;
         if (!target) { if (b.returns) back = true; else return end(); }
       } else if (b.returns) back = true; else { fx.burst(x, y, 10, 60, { ramp: rampOf(th) }); return end(); }
     } else { x += (dx / d) * step; y += (dy / d) * step; }
@@ -160,7 +182,7 @@ function skyStrike(c: Ctx, target: Target, b: Extract<Behaviour, { kind: 'strike
       fx.burst(X, Y - 4, 34, 170, { size: 2, size1: 1, grav: 260, life: 0.55, ramp: rampOf(th) });
       fx.burst(X, Y - 2, 14, 60, { ramp: [0x8a7a6a, 0x4a3e36], add: false, size: 3, size1: 1, life: 0.6, drag: 4 });
       fx.glow(X, Y - 6, 40, th.gold, 0.7, 'ground', 0.5);
-      for (const tg of c.targets) if (tg === target ? tg.alive : inZone(tg, X, Y, b.splash)) { const r = roll(tg === target ? b.dmg : b.dmg * 0.45); tg.hit(fx, r.dmg, r.crit, X, Y - 20, tg === target ? 1 : 4, th); }
+      for (const tg of c.targets) if (tg === target ? tg.alive : inZone(tg, X, Y, b.splash)) { const r = roll(tg === target ? b.dmg : b.dmg * 0.45); tg.hit(fx, r.dmg, r.crit, X, Y - 20, tg === target ? 1 : 4, th); if (b.brand) brand(fx, tg, b.brand); }
     }
     if (impacted) {
       const k = (t - TEL - FALL) / (HOLD + OUT); crack.clear();
@@ -178,8 +200,9 @@ function zone(c: Ctx, b: Extract<Behaviour, { kind: 'zone' }>) {
   const g = new Graphics(); g.blendMode = 'add'; fx.ground.addChild(g);
   const light = fx.glow(X, Y, R * 1.3, th.amber, 0, 'ground'); light.height = R * 1.3;
   let acc = 0, rot = 0; fx.ring(X, Y, 4, R, 0.3, th.pale, 3, 'ground', th);
+  const bz = b.deathBurst ? { x: X, y: Y, r: R, burst: b.deathBurst, th } : undefined; if (bz) { burstZones.push(bz); burstCtx = c; }
   fx.after(b.duration, (t, dt) => {
-    if (b.follow) { X = Math.round(c.caster.x); Y = Math.round(c.caster.y); light.position.set(X, Y); }
+    if (b.follow) { X = Math.round(c.caster.x); Y = Math.round(c.caster.y); light.position.set(X, Y); if (bz) { bz.x = X; bz.y = Y; } }
     const fade = t < 0.08 ? t / 0.08 : t > 0.88 ? (1 - t) / 0.12 : 1; rot += dt * 0.9; light.alpha = 0.55 * fade;
     g.clear()
       .ellipse(X, Y, R, Math.round(R * 0.5)).fill({ color: th.amber, alpha: 0.2 * fade })
@@ -191,7 +214,7 @@ function zone(c: Ctx, b: Extract<Behaviour, { kind: 'zone' }>) {
     for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, rr = R * Math.sqrt(0.15 + Math.random() * 0.85) * 0.95, py = Y + Math.sin(a) * rr * 0.5; mote(fx, th, X + Math.cos(a) * rr, py, py < Y ? 'ground' : 'top'); }
     acc += dt;
     if (acc >= b.tick) { acc -= b.tick; for (const tg of c.targets) if (inZone(tg, X, Y, R)) { const r = roll(b.dmg); tg.hit(fx, r.dmg, r.crit, X, Y, 0.5, th); for (let i = 0; i < 4; i++) mote(fx, th, tg.x + (Math.random() - 0.5) * 8, tg.y - Math.random() * 6, 'top', 2); } }
-  }, () => { g.destroy(); light.destroy(); });
+  }, () => { g.destroy(); light.destroy(); if (bz) burstZones.splice(burstZones.indexOf(bz), 1); });
 }
 
 function orbit(c: Ctx, b: Extract<Behaviour, { kind: 'orbit' }>) {
@@ -202,7 +225,9 @@ function orbit(c: Ctx, b: Extract<Behaviour, { kind: 'orbit' }>) {
   const floor = new Graphics(); floor.blendMode = 'add'; fx.ground.addChild(floor);
   let ang = 0, acc = 0; fx.ring(c.caster.x, c.caster.y, 4, R + 4, 0.3, th.pale, 2, 'ground', th); fx.kick(2, 0);
   fx.after(b.duration, (t, dt) => {
-    const X = c.caster.x, Y = c.caster.y, grow = Math.min(1, t / 0.18), shrink = t > 0.85 ? (1 - t) / 0.15 : 1, r = R * grow * (0.6 + 0.4 * shrink); ang += dt * 11;
+    const X = c.caster.x, Y = c.caster.y; let nj = 0;
+    if (b.perJudged) { for (const tg of c.targets) if (tg.judged > 0 && inZone(tg, X, Y, b.perJudged.range)) nj++; nj = Math.min(nj, b.perJudged.cap); }
+    const pj = b.perJudged, grow = Math.min(1, t / 0.18), shrink = t > 0.85 ? (1 - t) / 0.15 : 1, r = R * (1 + (pj ? nj * pj.radius : 0)) * grow * (0.6 + 0.4 * shrink); ang += dt * (11 + nj);
     objs.forEach((o, i) => {
       const a = ang + (i / b.count) * Math.PI * 2, hx = X + Math.cos(a) * r, hy = Y - 12 + Math.sin(a) * r * 0.5;
       o.view.position.set(Math.round(hx), Math.round(hy)); if (o.sprite) o.view.rotation = Math.round((ang * 2.2 + i) / (Math.PI / 4)) * (Math.PI / 4);
@@ -213,7 +238,7 @@ function orbit(c: Ctx, b: Extract<Behaviour, { kind: 'orbit' }>) {
     for (let k = 0; k < 3; k++) { const rr = r * (0.75 + k * 0.15), base = ang * (1.3 - k * 0.15) + k * 2, hgt = Y - 4 - k * 9; for (let j = 0; j < 14; j++) { const a = base + j * 0.11; arcs.rect(Math.round(X + Math.cos(a) * rr), Math.round(hgt + Math.sin(a) * rr * 0.45), 2, 1).fill({ color: j < 3 ? th.white : th.gold, alpha: (1 - j / 14) * 0.9 * shrink }); } }
     floor.ellipse(X, Y, Math.round(r + 2), Math.round((r + 2) * 0.5)).stroke({ color: th.gold, width: 1, alpha: 0.7 * shrink }).fill({ color: th.amber, alpha: 0.08 * shrink });
     acc += dt;
-    if (acc >= b.tick) { acc -= b.tick; let any = false; for (const tg of c.targets) if (inZone(tg, X, Y, r + 6)) { const ro = roll(b.dmg); tg.hit(fx, ro.dmg, ro.crit, X, Y, 3, th); fx.burst(tg.x, tg.cy, 8, 90, { ramp: rampOf(th) }); any = true; } if (any) fx.kick(1.5, 25); }
+    if (acc >= b.tick) { acc -= b.tick; let any = false; for (const tg of c.targets) if (inZone(tg, X, Y, r + 6)) { const ro = roll(b.dmg * (1 + (pj ? nj * pj.dmg : 0))); tg.hit(fx, ro.dmg, ro.crit, X, Y, 3, th); fx.burst(tg.x, tg.cy, 8, 90, { ramp: rampOf(th) }); any = true; } if (any) fx.kick(1.5, 25); }
   }, () => { objs.forEach(o => o.view.destroy()); arcs.destroy(); floor.destroy(); });
 }
 
@@ -270,10 +295,10 @@ const ICON: Record<Behaviour['kind'], string[]> = {
   orbit: ['..h..', 'h...h', '..o..', 'h...h', '..h..'], nova: ['h.h.h', '.hhh.', 'hhhhh', '.hhh.', 'h.h.h'], wave: ['hh...', '.hh..', '..hhh', '.hh..', 'hh...'],
 };
 export const TEMPLAR_SPELLS: SpellDef[] = [
-  { id: 'aegis_throw', name: 'Aegis Throw', icon: SHIELD, cooldown: 4, anim: 'melee', delay: 0.2, b: { kind: 'bolt', theme: 'holy', sprite: 'shield', speed: 240, hits: 4, bounceRange: 85, returns: true, dmg: 46 } },
-  { id: 'verdict', name: 'Verdict', icon: HAMMER, cooldown: 6, anim: 'cast', delay: 0.15, b: { kind: 'strike', theme: 'holy', sprite: 'hammer', splash: 22, dmg: 160 } },
-  { id: 'hallowed_ground', name: 'Hallowed Ground', icon: ['..g..', '.gGg.', 'gGwGg', '.gGg.', 'oooooo'], cooldown: 10, anim: 'cast', delay: 0.2, b: { kind: 'zone', theme: 'holy', radius: 40, duration: 6, tick: 0.5, dmg: 16 } },
-  { id: 'hammerstorm', name: 'Hammerstorm', icon: MINI_HAMMER, cooldown: 8, anim: 'melee', delay: 0.1, b: { kind: 'orbit', theme: 'holy', sprite: 'mini_hammer', count: 5, radius: 44, duration: 1.6, tick: 0.25, dmg: 30 } },
+  { id: 'aegis_throw', name: 'Aegis Throw', icon: SHIELD, cooldown: 4, anim: 'melee', delay: 0.2, b: { kind: 'bolt', theme: 'holy', sprite: 'shield', speed: 240, hits: 4, bounceRange: 85, returns: true, dmg: 46, judgedBounce: 2 } },
+  { id: 'verdict', name: 'Verdict', icon: HAMMER, cooldown: 6, anim: 'cast', delay: 0.15, b: { kind: 'strike', theme: 'holy', sprite: 'hammer', splash: 22, dmg: 160, brand: 6 } },
+  { id: 'hallowed_ground', name: 'Hallowed Ground', icon: ['..g..', '.gGg.', 'gGwGg', '.gGg.', 'oooooo'], cooldown: 10, anim: 'cast', delay: 0.2, b: { kind: 'zone', theme: 'holy', radius: 40, duration: 6, tick: 0.5, dmg: 16, deathBurst: { radius: 26, dmg: 34, brand: 5 } } },
+  { id: 'hammerstorm', name: 'Hammerstorm', icon: MINI_HAMMER, cooldown: 8, anim: 'melee', delay: 0.1, b: { kind: 'orbit', theme: 'holy', sprite: 'mini_hammer', count: 5, radius: 44, duration: 1.6, tick: 0.25, dmg: 30, perJudged: { dmg: 0.15, radius: 0.06, cap: 5, range: 70 } } },
 ];
 
 /** Spell Lab: every behaviour in a chosen element, to audition combinations. */

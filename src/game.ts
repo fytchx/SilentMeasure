@@ -1,7 +1,7 @@
 import { Lighting } from './fx/lighting';
 import { AnimatedSprite, Application, Assets, Container, Graphics, RenderTexture, Sprite, Texture, TextureSource } from 'pixi.js';
 import { Fx, HOLY } from './fx/fx';
-import { Ctx, SpellDef, TEMPLAR_SPELLS, canCast, castSpell, stepSpells } from './combat/spells';
+import { Ctx, SpellDef, TEMPLAR_SPELLS, canCast, castSpell, onKill, stepSpells } from './combat/spells';
 import { iconURL } from './art/pixel';
 import { CharacterBaker } from './character/baker';
 import { ANIMS, AnimName, CELL, FEET_Y } from './character/anims';
@@ -21,6 +21,10 @@ let SCALE = 3;
 let rt = RenderTexture.create({ width: 8, height: 8, scaleMode: 'nearest' });
 const view = new Sprite(rt); app.stage.addChild(view);
 const flashLayer = new Graphics(); flashLayer.blendMode = 'add'; app.stage.addChild(flashLayer);
+// Edge warnings (screen space): heavies, empowered mobs (later elites, bosses, projectiles). Trash never gets one.
+const edgeLayer = new Container(); app.stage.addChild(edgeLayer);
+const pointerTex = await Assets.load<Texture>('ui/pointer.png'); pointerTex.source.scaleMode = 'nearest';
+const pointers = Array.from({ length: 6 }, () => { const p = new Sprite(pointerTex); p.anchor.set(0.5); p.visible = false; edgeLayer.addChild(p); return p; });
 function fit() {
   SCALE = Math.max(2, Math.round(Math.min(innerWidth / 200, innerHeight / 300)));
   rt.destroy(true); rt = RenderTexture.create({ width: Math.ceil(app.screen.width / SCALE), height: Math.ceil(app.screen.height / SCALE), scaleMode: 'nearest' });
@@ -71,11 +75,11 @@ function setShield(inHand: boolean) {
 }
 
 // ---- run state ----
-const S: Stats = { maxHp: 200, hp: 200, speed: 62, atkDmg: 22, atkEvery: 0.85, magnet: 26 };
+const S: Stats = { maxHp: 180, hp: 180, speed: 78, atkDmg: 22, atkEvery: 0.85, magnet: 26 };
 let kit: SpellDef[] = []; const cds: number[] = []; const picks = new Map<string, number>();
 let time = 0, kills = 0, lvl = 1, xp = 0, iframes = 0, atkT = 0, spawnT = 0, paused = false, over = false, pendingLevels = 0;
 const pending: { at: number; run: () => void }[] = [];
-const horde = new Horde(260, actors, e => { kills++; dropGem(e.x, e.y, e.def.xp); });
+const horde = new Horde(160, actors, e => { kills++; dropGem(e.x, e.y, Math.round(e.def.xp * (e.empowered ? 2.5 : 1))); onKill(e.x, e.y); });
 const caster = { x: 0, y: 0, facing: 1 };
 const ctx: Ctx = { fx, targets: horde.list, caster, actors, setShield };
 
@@ -142,7 +146,9 @@ function hud() {
 }
 function offerCards() {
   paused = true; const pool = CARDS.filter(c => (picks.get(c.id) ?? 0) < c.max);
-  const choice: Card[] = []; while (choice.length < 3 && pool.length) choice.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  const choice: Card[] = [];
+  if (lvl % 3 === 0) { const syn = pool.filter(c => c.synergy); if (syn.length) { const c = syn[Math.floor(Math.random() * syn.length)]; choice.push(c); pool.splice(pool.indexOf(c), 1); } }
+  while (choice.length < 3 && pool.length) choice.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   const box = $('cards'); box.innerHTML = `<h2>Level ${lvl}</h2>`; box.style.display = 'flex';
   for (const c of choice) {
     const b = document.createElement('button'); const n = picks.get(c.id) ?? 0;
@@ -159,7 +165,7 @@ function gameOver() {
 }
 function reset() {
   horde.clear(); for (const g of gems) { g.on = false; g.s.visible = false; }
-  Object.assign(S, { maxHp: 200, hp: 200, speed: 62, atkDmg: 22, atkEvery: 0.85, magnet: 26 });
+  Object.assign(S, { maxHp: 180, hp: 180, speed: 78, atkDmg: 22, atkEvery: 0.85, magnet: 26 });
   time = kills = xp = atkT = spawnT = pendingLevels = 0; lvl = 1; iframes = 0; paused = over = false; picks.clear();
   setKit(structuredClone(TEMPLAR_SPELLS.map(s => ({ ...s, icon: s.icon }))) as SpellDef[]);
   hero.position.set(spawn.x, spawn.y); hero.alpha = 1; shieldIn = true; bakeHero(); busy = false; play('idle'); hud();
@@ -167,24 +173,35 @@ function reset() {
 }
 
 // ---- spawning ----
+/** Horde director (spec): a threat budget per second that grows with time. Each enemy costs threat.
+ *  Hard cap 75 alive; budget past the cap upgrades the next spawn into an Empowered mob. Anti-dead-air:
+ *  fewer than 8 enemies on screen doubles the budget for 3 s. */
+let budget = 0, surge = 0, overflow = 0;
 function spawnTick(dt: number) {
-  const min = time / 60, rate = 1.1 + min * 1.6, cap = Math.min(240, 40 + min * 45);
-  spawnT += dt * rate;
-  while (spawnT >= 1) {
-    spawnT -= 1; if (horde.count >= cap) continue;
-    const pool = ENEMIES.filter(e => time >= e.from), tot = pool.reduce((a, e) => a + e.weight, 0); let r = Math.random() * tot;
-    const def = pool.find(e => (r -= e.weight) < 0) ?? pool[0];
-    const n = def.id === 'ghoul' && Math.random() < 0.3 ? 4 : 1; // small packs
-    const a = Math.random() * Math.PI * 2, R = Math.hypot(rt.width, rt.height) / 2 + 16;
+  const m = time / 60, rate = 1.2 + 0.35 * m + 0.045 * m * m;
+  const vw = rt.width, vh = rt.height; let onScreen = 0;
+  for (const e of horde.list) if (e.on && Math.abs(e.x - hero.x) < vw / 2 && Math.abs(e.y - hero.y) < vh / 2) onScreen++;
+  if (onScreen < 8 && surge <= 0 && time > 3) surge = 3;
+  surge -= dt; budget += dt * rate * (surge > 0 ? 2 : 1);
+  const pool = ENEMIES.filter(e => time >= e.from), tot = pool.reduce((a, e) => a + e.weight, 0);
+  for (let guard = 0; guard < 6; guard++) {
+    let r = Math.random() * tot; const def = pool.find(e => (r -= e.weight) < 0) ?? pool[0];
+    if (budget < def.cost) break;
+    budget -= def.cost;
+    if (horde.count >= 75) { overflow += def.cost; continue; }
+    const n = def.id === 'ghoul' && Math.random() < 0.3 ? 3 : 1; // small packs
+    const a = Math.random() * Math.PI * 2, R = Math.hypot(vw, vh) / 2 + 16;
     for (let k = 0; k < n; k++) {
       const x = hero.x + Math.cos(a) * R + (Math.random() - 0.5) * 20, y = hero.y + Math.sin(a) * R * 0.9 + (Math.random() - 0.5) * 20;
-      if (!blocked(x, y) && x > TILE && y > TILE && x < zone.w * TILE - TILE && y < zone.h * TILE - TILE) horde.spawn(def, x, y, 1 + min * 0.22);
+      if (blocked(x, y) || x < TILE || y < TILE || x > zone.w * TILE - TILE || y > zone.h * TILE - TILE) continue;
+      const e = horde.spawn(def, x, y, 1 + m * 0.22);
+      if (e && overflow >= 4) { overflow -= 4; e.empowered = true; e.max = e.hp = Math.round(e.hp * 1.6); e.body.tint = 0xffc890; }
     }
   }
 }
 
 // ---- simulation ----
-let camX = 0, camY = 0, mmT = 0;
+let camX = 0, camY = 0, mmT = 0, leadX = 0, leadY = 0;
 const STEP = 1000 / 60; let acc = 0, frozen = false, hpx = 0, hpy = 0;
 function step() {
   const dt = 1 / 60;
@@ -239,12 +256,26 @@ app.ticker.add(t => {
   hero.position.set(lx, ly); horde.lerp(a);
   const vw = rt.width, vh = rt.height;
   // Camera locked to the hero's drawn pixel, so the hero never wobbles against the ground.
-  const cx = Math.max(0, Math.min(zone.w * TILE - vw, lx - Math.floor(vw / 2))), cy = Math.max(0, Math.min(zone.h * TILE - vh, ly - 20 - Math.floor(vh / 2)));
+  // Velocity-biased camera: lead ~25% of the half-view ahead of movement (portrait: more room sideways), eased.
+  const mvx = rx - hpx, mvy = ry - hpy, mv = Math.hypot(mvx, mvy), k = Math.min(1, t.deltaMS / 400);
+  leadX += ((mv > 0.05 ? (mvx / mv) * vw * 0.25 : 0) - leadX) * k; leadY += ((mv > 0.05 ? (mvy / mv) * vh * 0.12 : 0) - leadY) * k;
+  const cx = Math.max(0, Math.min(zone.w * TILE - vw, lx + Math.round(leadX) - Math.floor(vw / 2))), cy = Math.max(0, Math.min(zone.h * TILE - vh, ly + Math.round(leadY) - 20 - Math.floor(vh / 2)));
   world.position.set(-cx + fx.shakeX, -cy + fx.shakeY); camX = cx; camY = cy;
   if ((mmT += t.deltaMS) > 66) { mmT = 0; minimap.draw(rx, ry, time, horde.list.filter(e => e.on).map(e => ({ x: e.x, y: e.y, elite: e.def.mass >= 2 }))); }
   heroLight.x = lx; heroLight.y = ly - 14;
   light.update(app.renderer, vw, vh, cx, cy, t.deltaMS / 1000);
   app.renderer.render({ container: world, target: rt, clear: true });
   hero.position.set(rx, ry);
+  // edge chevrons
+  { const W = app.screen.width, H = app.screen.height, inset = 22, cand: { e: Enemy; d: number }[] = [];
+    for (const e of horde.list) { if (!e.on || !(e.def.mass >= 2 || e.empowered)) continue; const sx = (e.x - cx) * SCALE, sy = (e.y - 20 - cy) * SCALE;
+      if (sx > 0 && sx < W && sy > 0 && sy < H) continue; const d = Math.hypot(e.x - rx, e.y - ry); if (d < vw * 1.6) cand.push({ e, d }); }
+    cand.sort((a, b) => a.d - b.d);
+    pointers.forEach((p, i) => { const c = cand[i]; p.visible = !!c; if (!c) return;
+      const hx = (rx - cx) * SCALE, hy = (ry - 20 - cy) * SCALE, ang = Math.atan2(c.e.y - ry, c.e.x - rx);
+      const ux = Math.cos(ang), uy = Math.sin(ang), tx = ux > 0 ? (W - inset - hx) / ux : ux < 0 ? (inset - hx) / ux : 1e9, ty = uy > 0 ? (H - 230 - hy) / uy : uy < 0 ? (150 - hy) / uy : 1e9, tt = Math.min(tx, ty);
+      p.position.set(Math.round(hx + ux * tt), Math.round(hy + uy * tt)); p.rotation = ang;
+      const near = 1 - Math.min(1, c.d / (vw * 1.6)); p.scale.set(1.6 + near * 1.2 + (near > 0.6 ? Math.sin(time * 14) * 0.2 : 0)); p.tint = c.e.empowered ? 0xffb050 : 0xff5040; p.alpha = 0.55 + near * 0.45; });
+  }
   flashLayer.clear(); if (fx.flash > 0.03) flashLayer.rect(0, 0, app.screen.width, app.screen.height).fill({ color: 0xfff0c0, alpha: fx.flash * 0.35 });
 });
