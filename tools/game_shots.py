@@ -18,7 +18,7 @@ async def main():
             await pg.wait_for_timeout(450)
             await pg.keyboard.up(k)
             if await pg.is_visible('#cards'):
-                if i % 8 == 0: await pg.screenshot(path=f'/tmp/g_card.png')
+                await pg.screenshot(path=f'/tmp/g_card.png')
                 await pg.click('#cards button >> nth=0')
             if i in (8, 18, 30, 39): await pg.screenshot(path=f'/tmp/g_{shot}.png'); shot += 1
         info = await pg.evaluate('({lvl: __game.lvl, n: __game.horde.count, t: Math.round(__game.time)})')

@@ -4,7 +4,9 @@ import type { LoadedMap } from '../world/vigilMap';
  *  The eye button cycles: minimap only -> hidden -> minimap + overlay -> minimap only.
  *  Fog of war: only explored tiles are drawn. Frame/icon art can replace the CSS later (classes mm-*). */
 type Mode = 'mini' | 'none' | 'both';
-const ICON: Record<string, string> = { brazier: '🔥', flag: '⚑', root: '✶', discovery: '◆', boss: '☠', elite: '☠', oath: '◈', waystone: '⬢' };
+const ICON_FILE: Record<string, string> = { brazier: 'icon_brazier', flag: 'icon_flag', root: 'icon_root', discovery: 'icon_discovery', boss: 'icon_boss', elite: 'icon_boss', oath: 'icon_oath', waystone: 'icon_waystone' };
+const ICONS: Record<string, HTMLImageElement> = {};
+for (const [k, f] of Object.entries(ICON_FILE)) { const im = new Image(); im.src = `ui/${f}.png`; ICONS[k] = im; }
 export class Minimap {
   mode: Mode = 'mini';
   private base: HTMLCanvasElement; private fog: HTMLCanvasElement; private seen: Uint8Array;
@@ -18,7 +20,8 @@ export class Minimap {
     this.fog = document.createElement('canvas'); this.fog.width = w; this.fog.height = h; this.seen = new Uint8Array(w * h);
     this.wrapMini.className = 'mm-mini'; this.wrapBig.className = 'mm-big'; this.btn.className = 'mm-btn'; this.label.className = 'mm-region';
     this.mini.width = this.mini.height = 120; this.big.width = this.big.height = 400;
-    this.wrapMini.append(this.mini, this.label); this.wrapBig.append(this.big);
+    const fr = document.createElement('img'); fr.src = 'ui/frame_square.png'; fr.className = 'mm-frame';
+    this.wrapMini.append(this.mini, fr, this.label); this.wrapBig.append(this.big);
     const title = document.createElement('div'); title.className = 'mm-title'; title.textContent = map.def.name; this.wrapBig.append(title);
     document.body.append(this.wrapMini, this.wrapBig, this.btn);
     this.wrapMini.onclick = () => { this.mode = this.mode === 'both' ? 'mini' : 'both'; this.apply(); };
@@ -70,9 +73,11 @@ export class Minimap {
     for (const o of this.map.def.objectives) {
       const p = this.map.byId.get(o.at[0]); if (!p) continue;
       const known = this.seen[Math.floor(p.y / T) * w + Math.floor(p.x / T)];
-      const [x, y] = at(p.x, p.y); g.font = `${Math.round(9 * z)}px serif`;
-      g.fillStyle = this.done.has(o.id) ? '#6f6a5a' : known ? '#ffd98a' : '#8a7a5a';
-      g.fillText(known ? (ICON[o.icon] ?? '•') : '?', x, y);
+      const [x, y] = at(p.x, p.y); const im = ICONS[o.icon];
+      if (known && im?.complete && im.naturalWidth) {
+        const w = Math.round(im.naturalWidth * 0.6 * z), h = Math.round(im.naturalHeight * 0.6 * z);
+        g.globalAlpha = this.done.has(o.id) ? 0.4 : 1; g.drawImage(im, Math.round(x - w / 2), Math.round(y - h / 2), w, h); g.globalAlpha = 1;
+      } else { g.font = `bold ${Math.round(9 * z)}px Georgia`; g.fillStyle = '#8a7a5a'; g.fillText('?', x, y); }
     }
   }
   private dot(g: CanvasRenderingContext2D, x: number, y: number, t: number) {
