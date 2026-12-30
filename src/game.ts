@@ -15,7 +15,7 @@ import { Enemy, Horde } from './game/enemies';
 
 TextureSource.defaultOptions.scaleMode = 'nearest';
 const app = new Application();
-await app.init({ background: 0x0e1116, antialias: false, resolution: 1, resizeTo: window });
+await app.init({ background: 0x0e1116, antialias: false, resolution: Math.min(3, devicePixelRatio || 1), autoDensity: true, resizeTo: window });
 document.body.prepend(app.canvas);
 let SCALE = 3;
 let rt = RenderTexture.create({ width: 8, height: 8, scaleMode: 'nearest' });
@@ -25,10 +25,15 @@ const flashLayer = new Graphics(); flashLayer.blendMode = 'add'; app.stage.addCh
 const edgeLayer = new Container(); app.stage.addChild(edgeLayer);
 const pointerTex = await Assets.load<Texture>('ui/pointer.png'); pointerTex.source.scaleMode = 'nearest';
 const pointers = Array.from({ length: 6 }, () => { const p = new Sprite(pointerTex); p.anchor.set(0.5); p.visible = false; edgeLayer.addChild(p); return p; });
+/** Camera zoom. BASE shows ~240 world px across a phone (was ~206). Near a point of interest it eases out to
+ *  POI_ZOOM x BASE and drifts toward it by at most PULL_MAX px. ~90% of play it sits dead on the hero. */
+const CAM = { viewW: 240, viewH: 440, poiZoom: 0.9, pullMax: 36, pullFrac: 0.18, objR: 230, eliteR: 190, ease: 1.6 };
+let BASE = 2, zoom = 2, camZ = 1, pullX = 0, pullY = 0;
 function fit() {
-  SCALE = Math.max(2, Math.round(Math.min(innerWidth / 200, innerHeight / 300)));
-  rt.destroy(true); rt = RenderTexture.create({ width: Math.ceil(app.screen.width / SCALE), height: Math.ceil(app.screen.height / SCALE), scaleMode: 'nearest' });
-  view.texture = rt; view.scale.set(SCALE);
+  BASE = Math.max(1.25, Math.min(innerWidth / CAM.viewW, innerHeight / CAM.viewH)); SCALE = BASE;
+  // render texture sized for the widest zoom, so zooming never reallocates
+  rt.destroy(true); rt = RenderTexture.create({ width: Math.ceil(app.screen.width / (BASE * CAM.poiZoom)) + 4, height: Math.ceil(app.screen.height / (BASE * CAM.poiZoom)) + 4, scaleMode: 'nearest' });
+  view.texture = rt;
 }
 
 const SPRITES = ['body/human', 'chest/judgment', 'stances/1h_shield_melee', 'stances/1h_shield_melee_judgment'];
@@ -141,8 +146,8 @@ function autoAttack() {
 const $ = (id: string) => document.getElementById(id)!;
 function hud() {
   $('hpf').style.width = `${(Math.max(0, S.hp) / S.maxHp) * 100}%`; $('hpt').textContent = `${Math.max(0, Math.ceil(S.hp))} / ${S.maxHp}`;
-  $('xpf').style.width = `${(xp / xpNeed(lvl)) * 100}%`; $('lvl').textContent = `Lv ${lvl}`;
-  const m = Math.floor(time / 60), s = Math.floor(time % 60); $('time').textContent = `${m}:${String(s).padStart(2, '0')}`; $("kills").textContent = `${kills} kills`;
+  $('xpf').style.width = `${(xp / xpNeed(lvl)) * 100}%`; $('lvl').textContent = `${lvl}`;
+  const m = Math.floor(time / 60), s = Math.floor(time % 60); $('time').lastElementChild!.textContent = `${m}:${String(s).padStart(2, '0')}`; $('kills').lastElementChild!.textContent = `${kills}`;
 }
 function offerCards() {
   paused = true; const pool = CARDS.filter(c => (picks.get(c.id) ?? 0) < c.max);
@@ -201,7 +206,7 @@ function spawnTick(dt: number) {
 }
 
 // ---- simulation ----
-let camX = 0, camY = 0, mmT = 0, leadX = 0, leadY = 0;
+let camX = 0, camY = 0, mmT = 0;
 const STEP = 1000 / 60; let acc = 0, frozen = false, hpx = 0, hpy = 0;
 function step() {
   const dt = 1 / 60;
@@ -246,8 +251,18 @@ function step() {
   if (Math.floor(time * 10) !== Math.floor((time - dt) * 10)) hud();
 }
 reset(); paused = true;
+// Settings (gear in the minimap rim)
+{ const box = $('settings'); let was = false;
+  const lab = (id: string, on: boolean) => { $(id).querySelector('b')!.textContent = on ? 'On' : 'Off'; };
+  $('b-set').onclick = () => { if (box.style.display === 'flex') return; was = paused; paused = true; box.style.display = 'flex'; };
+  $('s-resume').onclick = () => { box.style.display = 'none'; paused = was; };
+  $('s-num').onclick = () => { fx.opts.numbers = !fx.opts.numbers; lab('s-num', fx.opts.numbers); };
+  $('s-shake').onclick = () => { fx.opts.shake = !fx.opts.shake; lab('s-shake', fx.opts.shake); };
+  $('s-restart').onclick = () => { box.style.display = 'none'; reset(); paused = false; };
+}
 document.getElementById('begin')!.onclick = () => { document.getElementById('title')!.style.display = 'none'; paused = false; };
-(window as any).__game = { S, hero, torches: map.flames, map, get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; } };
+const POIS = map.def.objectives.map(o => map.byId.get(o.at[0])).filter(Boolean).map(p => ({ x: p!.x, y: p!.y }));
+(window as any).__game = { get zoom() { return camZ; }, S, hero, torches: map.flames, map, get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; } };
 app.ticker.add(t => {
   acc += t.deltaMS; if (acc > 250) acc = 250; while (acc >= STEP) { step(); acc -= STEP; }
   // Render between the last two sim steps, so 90/120 Hz screens and uneven frames stay smooth.
@@ -255,11 +270,19 @@ app.ticker.add(t => {
   const lx = Math.round(hpx + (rx - hpx) * a), ly = Math.round(hpy + (ry - hpy) * a);
   hero.position.set(lx, ly); horde.lerp(a);
   const vw = rt.width, vh = rt.height;
-  // Camera locked to the hero's drawn pixel, so the hero never wobbles against the ground.
-  // Velocity-biased camera: lead ~25% of the half-view ahead of movement (portrait: more room sideways), eased.
-  const mvx = rx - hpx, mvy = ry - hpy, mv = Math.hypot(mvx, mvy), k = Math.min(1, t.deltaMS / 400);
-  leadX += ((mv > 0.05 ? (mvx / mv) * vw * 0.25 : 0) - leadX) * k; leadY += ((mv > 0.05 ? (mvy / mv) * vh * 0.12 : 0) - leadY) * k;
-  const cx = Math.max(0, Math.min(zone.w * TILE - vw, lx + Math.round(leadX) - Math.floor(vw / 2))), cy = Math.max(0, Math.min(zone.h * TILE - vh, ly + Math.round(leadY) - 20 - Math.floor(vh / 2)));
+  // Camera: centred on the hero's drawn pixel. Points of interest (objectives, heavies/elites) nearby ease the
+  // zoom out a touch and pull the view a little toward the strongest one, then it settles back on the hero.
+  let wt = 0, tx = 0, ty = 0;
+  const poi = (x: number, y: number, R: number) => { const d = Math.hypot(x - rx, y - ry); if (d >= R) return; const w = 1 - d / R, s2 = w * w * (3 - 2 * w); if (s2 > wt) { wt = s2; tx = x - rx; ty = y - ry; } };
+  for (const p of POIS) poi(p.x, p.y, CAM.objR);
+  for (const e of horde.list) if (e.on && (e.def.mass >= 2 || e.empowered)) poi(e.x, e.y, CAM.eliteR);
+  const pm = Math.hypot(tx, ty) || 1, pl = Math.min(CAM.pullMax, pm * CAM.pullFrac) * wt, ke = Math.min(1, (t.deltaMS / 1000) * CAM.ease);
+  pullX += ((tx / pm) * pl - pullX) * ke; pullY += ((ty / pm) * pl - pullY) * ke; camZ += ((1 - (1 - CAM.poiZoom) * wt) - camZ) * ke;
+  zoom = BASE * camZ; view.scale.set(zoom);
+  const visW = app.screen.width / zoom, visH = app.screen.height / zoom, mapW = zone.w * TILE, mapH = zone.h * TILE;
+  const ccx = Math.max(visW / 2, Math.min(mapW - visW / 2, lx + pullX)), ccy = Math.max(visH / 2, Math.min(mapH - visH / 2, ly - 20 + pullY));
+  const cx = Math.round(ccx - vw / 2), cy = Math.round(ccy - vh / 2);
+  view.position.set(Math.round(app.screen.width / 2 - (ccx - cx) * zoom), Math.round(app.screen.height / 2 - (ccy - cy) * zoom));
   world.position.set(-cx + fx.shakeX, -cy + fx.shakeY); camX = cx; camY = cy;
   if ((mmT += t.deltaMS) > 66) { mmT = 0; minimap.draw(rx, ry, time, horde.list.filter(e => e.on).map(e => ({ x: e.x, y: e.y, elite: e.def.mass >= 2 }))); }
   heroLight.x = lx; heroLight.y = ly - 14;
@@ -268,14 +291,14 @@ app.ticker.add(t => {
   hero.position.set(rx, ry);
   // edge chevrons
   { const W = app.screen.width, H = app.screen.height, inset = 22, cand: { e: Enemy; d: number }[] = [];
-    for (const e of horde.list) { if (!e.on || !(e.def.mass >= 2 || e.empowered)) continue; const sx = (e.x - cx) * SCALE, sy = (e.y - 20 - cy) * SCALE;
-      if (sx > 0 && sx < W && sy > 0 && sy < H) continue; const d = Math.hypot(e.x - rx, e.y - ry); if (d < vw * 1.6) cand.push({ e, d }); }
+    for (const e of horde.list) { if (!e.on || !(e.def.mass >= 2 || e.empowered)) continue; const sx = view.x + (e.x - cx) * zoom, sy = view.y + (e.y - 20 - cy) * zoom;
+      if (sx > 0 && sx < W && sy > 0 && sy < H) continue; const d = Math.hypot(e.x - rx, e.y - ry); if (d < visW * 1.6) cand.push({ e, d }); }
     cand.sort((a, b) => a.d - b.d);
     pointers.forEach((p, i) => { const c = cand[i]; p.visible = !!c; if (!c) return;
-      const hx = (rx - cx) * SCALE, hy = (ry - 20 - cy) * SCALE, ang = Math.atan2(c.e.y - ry, c.e.x - rx);
+      const hx = view.x + (rx - cx) * zoom, hy = view.y + (ry - 20 - cy) * zoom, ang = Math.atan2(c.e.y - ry, c.e.x - rx);
       const ux = Math.cos(ang), uy = Math.sin(ang), tx = ux > 0 ? (W - inset - hx) / ux : ux < 0 ? (inset - hx) / ux : 1e9, ty = uy > 0 ? (H - 230 - hy) / uy : uy < 0 ? (150 - hy) / uy : 1e9, tt = Math.min(tx, ty);
       p.position.set(Math.round(hx + ux * tt), Math.round(hy + uy * tt)); p.rotation = ang;
-      const near = 1 - Math.min(1, c.d / (vw * 1.6)); p.scale.set(1.6 + near * 1.2 + (near > 0.6 ? Math.sin(time * 14) * 0.2 : 0)); p.tint = c.e.empowered ? 0xffb050 : 0xff5040; p.alpha = 0.55 + near * 0.45; });
+      const near = 1 - Math.min(1, c.d / (visW * 1.6)); p.scale.set(1.6 + near * 1.2 + (near > 0.6 ? Math.sin(time * 14) * 0.2 : 0)); p.tint = c.e.empowered ? 0xffb050 : 0xff5040; p.alpha = 0.55 + near * 0.45; });
   }
   flashLayer.clear(); if (fx.flash > 0.03) flashLayer.rect(0, 0, app.screen.width, app.screen.height).fill({ color: 0xfff0c0, alpha: fx.flash * 0.35 });
 });

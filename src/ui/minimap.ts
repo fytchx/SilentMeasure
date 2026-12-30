@@ -1,7 +1,7 @@
 import type { LoadedMap } from '../world/vigilMap';
 
 /** Minimap (top right) + large see-through overlay. Tap the minimap to toggle the overlay.
- *  The eye button cycles: minimap only -> hidden -> minimap + overlay -> minimap only.
+ *  Lives in the round socket of the HUD art; rim buttons toggle the overlay and zoom.
  *  Fog of war: only explored tiles are drawn. Frame/icon art can replace the CSS later (classes mm-*). */
 type Mode = 'mini' | 'none' | 'both';
 const ICON_FILE: Record<string, string> = { brazier: 'icon_brazier', flag: 'icon_flag', root: 'icon_root', discovery: 'icon_discovery', boss: 'icon_boss', elite: 'icon_boss', oath: 'icon_oath', waystone: 'icon_waystone' };
@@ -9,29 +9,31 @@ const ICONS: Record<string, HTMLImageElement> = {};
 for (const [k, f] of Object.entries(ICON_FILE)) { const im = new Image(); im.src = `ui/${f}.png`; ICONS[k] = im; }
 export class Minimap {
   mode: Mode = 'mini';
+  /** tiles shown across the minimap (zoom buttons change it) */
+  view = 60;
   private base: HTMLCanvasElement; private fog: HTMLCanvasElement; private seen: Uint8Array;
   private mini = document.createElement('canvas'); private big = document.createElement('canvas');
-  private wrapMini = document.createElement('div'); private wrapBig = document.createElement('div'); private btn = document.createElement('button');
-  private label = document.createElement('div');
+  private wrapMini: HTMLDivElement; private wrapBig = document.createElement('div');
+  private label: HTMLDivElement;
   done = new Set<string>();
   constructor(private map: LoadedMap, img: HTMLImageElement) {
     const { w, h } = map.def;
     this.base = document.createElement('canvas'); this.base.width = w; this.base.height = h; this.base.getContext('2d')!.drawImage(img, 0, 0);
     this.fog = document.createElement('canvas'); this.fog.width = w; this.fog.height = h; this.seen = new Uint8Array(w * h);
-    this.wrapMini.className = 'mm-mini'; this.wrapBig.className = 'mm-big'; this.btn.className = 'mm-btn'; this.label.className = 'mm-region';
-    this.mini.width = this.mini.height = 120; this.big.width = this.big.height = 400;
-    const fr = document.createElement('img'); fr.src = 'ui/frame_square.png'; fr.className = 'mm-frame';
-    this.wrapMini.append(this.mini, fr, this.label); this.wrapBig.append(this.big);
+    // HUD hosts: #mm (round socket in the HUD art), #region (name plaque), rim buttons #b-map / #b-zin / #b-zout.
+    this.wrapMini = document.getElementById('mm') as HTMLDivElement; this.label = document.getElementById('region') as HTMLDivElement;
+    this.wrapBig.className = 'mm-big'; this.mini.width = this.mini.height = 120; this.big.width = this.big.height = 400;
+    this.wrapMini.append(this.mini); this.wrapBig.append(this.big);
     const title = document.createElement('div'); title.className = 'mm-title'; title.textContent = map.def.name; this.wrapBig.append(title);
-    document.body.append(this.wrapMini, this.wrapBig, this.btn);
-    this.wrapMini.onclick = () => { this.mode = this.mode === 'both' ? 'mini' : 'both'; this.apply(); };
-    this.btn.onclick = () => { this.mode = this.mode === 'mini' ? 'none' : this.mode === 'none' ? 'both' : 'mini'; this.apply(); };
+    document.body.append(this.wrapBig);
+    const toggle = () => { this.mode = this.mode === 'both' ? 'mini' : 'both'; this.apply(); };
+    this.wrapMini.onclick = toggle; document.getElementById('b-map')!.onclick = toggle;
+    document.getElementById('b-zin')!.onclick = () => { this.view = Math.max(30, this.view - 15); };
+    document.getElementById('b-zout')!.onclick = () => { this.view = Math.min(105, this.view + 15); };
     this.apply();
   }
   private apply() {
-    this.wrapMini.style.display = this.mode === 'none' ? 'none' : 'block';
     this.wrapBig.style.display = this.mode === 'both' ? 'flex' : 'none';
-    this.btn.textContent = this.mode === 'none' ? '◎' : '◉'; this.btn.title = 'Map';
   }
   reveal(px: number, py: number, r = 16) {
     const T = this.map.def.tile, cx = Math.floor(px / T), cy = Math.floor(py / T), { w, h } = this.map.def; let changed = false;
@@ -52,10 +54,10 @@ export class Minimap {
     const T = this.map.def.tile, { w, h } = this.map.def;
     this.label.textContent = this.regionAt(px, py);
     // minimap: 60x60 tiles around the hero, 2x zoom
-    const g = this.mini.getContext('2d')!; g.imageSmoothingEnabled = false; const V = 60, s = this.mini.width / V;
+    const g = this.mini.getContext('2d')!; g.imageSmoothingEnabled = false; const V = this.view, s = this.mini.width / V;
     g.fillStyle = '#07080b'; g.fillRect(0, 0, 120, 120);
     const ox = px / T - V / 2, oy = py / T - V / 2; g.drawImage(this.fog, -ox * s, -oy * s, w * s, h * s);
-    this.marks(g, (x, y) => [(x / T - ox) * s, (y / T - oy) * s], 1, t, foes);
+    this.marks(g, (x, y) => [(x / T - ox) * s, (y / T - oy) * s], Math.min(1.4, Math.max(0.7, 60 / V)), t, foes);
     this.dot(g, 60, 60, t);
     if (this.mode === 'both') {
       const b = this.big.getContext('2d')!; b.imageSmoothingEnabled = false; const k = this.big.width / w;

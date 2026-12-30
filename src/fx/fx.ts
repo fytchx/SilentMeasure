@@ -106,7 +106,10 @@ export class Fx {
     }, () => g.destroy());
   }
 
+  /** Player settings (Settings panel). */
+  opts = { numbers: true, shake: true };
   number(x: number, y: number, value: number, color: number, big = false) {
+    if (!this.opts.numbers && !big) return;
     const c = new Container(); const str = `${value}${big ? '!' : ''}`; let cx = 0;
     for (const ch of str) { const s = new Sprite(digitTex(ch)); s.tint = color; s.x = cx; cx += s.width - 1; c.addChild(s); }
     c.pivot.set(Math.round(cx / 2), 7); const sc = big ? 2 : 1; this.top.addChild(c);
@@ -119,6 +122,7 @@ export class Fx {
   }
 
   kick(shake: number, hitstopMs = 0, flash = 0) {
+    if (!this.opts.shake) shake = 0;
     this.shake = Math.max(this.shake, shake); this.hitstop = Math.max(this.hitstop, hitstopMs / 1000); this.flash = Math.max(this.flash, flash);
   }
 
