@@ -27,7 +27,7 @@ export class Minimap {
     const title = document.createElement('div'); title.className = 'mm-title'; title.textContent = map.def.name; this.wrapBig.append(title);
     document.body.append(this.wrapBig);
     const toggle = () => { this.mode = this.mode === 'both' ? 'mini' : 'both'; this.apply(); };
-    this.wrapMini.onclick = toggle; document.getElementById('b-map')!.onclick = toggle;
+    this.wrapMini.onclick = toggle; this.wrapBig.onclick = toggle; document.getElementById('b-map')!.onclick = toggle;
     document.getElementById('b-zin')!.onclick = () => { this.view = Math.max(30, this.view - 15); };
     document.getElementById('b-zout')!.onclick = () => { this.view = Math.min(105, this.view + 15); };
     this.apply();

@@ -31,7 +31,7 @@ const pointerTex = await Assets.load<Texture>('ui/pointer.png'); pointerTex.sour
 const pointers = Array.from({ length: 6 }, () => { const p = new Sprite(pointerTex); p.anchor.set(0.5); p.visible = false; edgeLayer.addChild(p); return p; });
 /** Camera zoom. BASE shows ~240 world px across a phone (was ~206). Near a point of interest it eases out to
  *  POI_ZOOM x BASE and drifts toward it by at most PULL_MAX px. ~90% of play it sits dead on the hero. */
-const CAM = { viewW: 240, viewH: 440, poiZoom: 0.9, pullMax: 36, pullFrac: 0.18, objR: 230, eliteR: 190, ease: 1.6 };
+const CAM = { viewW: 280, viewH: 520, poiZoom: 0.9, pullMax: 36, pullFrac: 0.18, objR: 230, eliteR: 190, ease: 1.6 };
 let BASE = 2, zoom = 2, camZ = 1, pullX = 0, pullY = 0;
 function fit() {
   BASE = Math.max(1.25, Math.min(innerWidth / CAM.viewW, innerHeight / CAM.viewH)); SCALE = BASE;
@@ -71,7 +71,7 @@ const spawn = map.def.spawn;
 // Spell glows light up the world (and the hero/enemies) for a moment.
 const rawGlow = fx.glow.bind(fx);
 fx.glow = (x, y, r, c, a = 1, layer = 'top', life = 0) => { if (light.lights.length < 60) light.add({ x, y, color: c, radius: Math.max(24, r * 1.8), power: Math.min(1, a), ttl: Math.max(0.15, life || 0.25) }); return rawGlow(x, y, r, c, a, layer, life); };
-const heroLight = light.add({ x: 0, y: 0, color: 0x7a6448, radius: 46 });
+const heroLight = light.add({ x: 0, y: 0, color: 0x7a6a54, radius: 84, power: 0.9 });
 // Warm foot glow (~38 px) so the hero never sinks into a dark horde.
 const footGlow = new Graphics(); footGlow.blendMode = 'add';
 for (const [rx, a] of [[19, 0.07], [14, 0.08], [9, 0.1]] as const) footGlow.ellipse(0, 0, rx, Math.round(rx * 0.45)).fill({ color: 0xffa040, alpha: a });
@@ -226,6 +226,7 @@ function reset() {
  *  Hard cap 75 alive; budget past the cap upgrades the next spawn into an Empowered mob. Anti-dead-air:
  *  fewer than 8 enemies on screen doubles the budget for 3 s. */
 let budget = 0, surge = 0, overflow = 0;
+const empCount = () => { let n = 0; for (const e of horde.list) if (e.on && e.empowered) n++; return n; };
 function spawnTick(dt: number) {
   const m = time / 60, rate = 1.2 + 0.35 * m + 0.045 * m * m;
   const vw = rt.width, vh = rt.height; let onScreen = 0;
@@ -243,8 +244,8 @@ function spawnTick(dt: number) {
     for (let k = 0; k < n; k++) {
       const x = hero.x + Math.cos(a) * R + (Math.random() - 0.5) * 20, y = hero.y + Math.sin(a) * R * 0.9 + (Math.random() - 0.5) * 20;
       if (blocked(x, y) || x < TILE || y < TILE || x > zone.w * TILE - TILE || y > zone.h * TILE - TILE) continue;
-      const e = horde.spawn(def, x, y, 1 + m * 0.22);
-      if (e && overflow >= 4) { overflow -= 4; e.empowered = true; e.max = e.hp = Math.round(e.hp * 1.6); e.body.tint = 0xffc890; }
+      const e = horde.spawn(def, x, y, 1 + m * 0.32);
+      if (e && overflow >= 4 && empCount() < 4) { overflow -= 4; e.empowered = true; e.max = e.hp = Math.round(e.hp * 1.6); e.body.tint = 0xffc890; }
     }
   }
 }
@@ -286,7 +287,16 @@ function step() {
   horde.step(dt, hero.x, hero.y, blocked);
   if ((atkT -= dt) <= 0) atkT = autoAttack() ? S.atkEvery : 0.1;
   // contact damage
-  if (iframes <= 0) for (const e of horde.list) if (e.on && Math.abs(e.x - hero.x) < e.def.r + 4 && Math.abs(e.y - hero.y) < 5) {
+  // Every enemy in reach swings on its own cooldown, and hits grow with time: standing in a crowd kills you.
+  const dmgMul = 1 + (time / 60) * 0.1; let took = 0;
+  for (const e of horde.list) {
+    if (!e.on) continue; e.atkCd -= dt;
+    if (iframes > 0) break;
+    if (e.atkCd > 0 || Math.abs(e.x - hero.x) > e.def.r + 5 || Math.abs(e.y - hero.y) > 7) continue;
+    e.atkCd = 1.2; iframes = Math.max(0.35, 0.8 - (time / 60) * 0.05); const d = Math.round(e.def.dmg * dmgMul * (e.empowered ? 1.4 : 1)); S.hp -= d; took += d; calmT = 0;
+  }
+  if (took > 0) { fx.number(hero.x, hero.y - 50, took, 0xff4a3a); fx.kick(Math.min(3, 1 + took / 20), 0); hero.tint = 0xff8080; if (S.hp <= 0) { hero.alpha = 0.4; gameOver(); } }
+  if (false) for (const e of horde.list) if (e.on && Math.abs(e.x - hero.x) < e.def.r + 4 && Math.abs(e.y - hero.y) < 5) {
     S.hp -= e.def.dmg; iframes = 0.5; calmT = 0; fx.number(hero.x, hero.y - 50, e.def.dmg, 0xff4a3a); fx.kick(2, 0); hero.tint = 0xff8080;
     if (S.hp <= 0) { hero.alpha = 0.4; gameOver(); } break;
   }

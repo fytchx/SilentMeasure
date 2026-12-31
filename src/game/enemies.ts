@@ -7,7 +7,7 @@ import { EnemyDef } from './data';
 /** One pooled enemy. Same hit() contract as dummies, so every spell works on it. */
 export class Enemy implements Hittable {
   view = new Container(); body = new Sprite(); white = new Sprite(); bar = new Graphics();
-  def!: EnemyDef; x = 0; y = 0; px = 0; py = 0; hp = 0; max = 0; on = false; flash = 0; kx = 0; ky = 0; t = Math.random() * 10; barT = 0; judged = 0; empowered = false; rune = new Graphics();
+  def!: EnemyDef; x = 0; y = 0; px = 0; py = 0; hp = 0; max = 0; on = false; flash = 0; kx = 0; ky = 0; t = Math.random() * 10; barT = 0; judged = 0; empowered = false; rune = new Graphics(); atkCd = 0; slot = Math.random() * Math.PI * 2; mode = 0; modeT = 0; cdx = 0; cdy = 0;
   onDeath: (e: Enemy) => void = () => {};
   constructor() {
     const sh = new Graphics().ellipse(0, 0, 6, 2).fill({ color: 0, alpha: 0.35 });
@@ -17,7 +17,7 @@ export class Enemy implements Hittable {
   get alive() { return this.on; }
   get cy() { return this.y - this.body.height * 0.5; }
   spawn(def: EnemyDef, x: number, y: number, hpMul: number) {
-    this.def = def; this.x = this.px = x; this.y = this.py = y; this.max = this.hp = Math.round(def.hp * hpMul); this.on = true; this.kx = this.ky = 0; this.barT = 0; this.judged = 0; this.empowered = false; this.body.tint = 0xffffff;
+    this.def = def; this.x = this.px = x; this.y = this.py = y; this.max = this.hp = Math.round(def.hp * hpMul); this.on = true; this.kx = this.ky = 0; this.barT = 0; this.atkCd = 0.6; this.mode = 0; this.modeT = 0; this.slot = Math.random() * Math.PI * 2; this.judged = 0; this.empowered = false; this.body.tint = 0xffffff;
     const a = art(def.sprite); this.body.texture = a.frames[0]; this.white.texture = a.white[0]; this.view.visible = true; this.view.alpha = 0;
   }
   hit(fx: Fx, dmg: number, crit: boolean, fromX: number, fromY: number, knock = 2, th: Theme = HOLY) {
@@ -54,13 +54,27 @@ export class Horde {
     for (const e of this.list) {
       if (!e.on) continue;
       e.t += dt; e.flash = Math.max(0, e.flash - 1); e.barT -= dt;
-      let dx = px - e.x, dy = py - e.y; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
-      let sx = 0, sy = 0; const gx = Math.floor(e.x / C), gy = Math.floor(e.y / C);
+      // AI: each enemy holds a slot angle around the hero and closes on that point, so packs surround instead of
+      // queueing in a line. Fast walkers flank wider. Gravebrutes wind up and charge. Wisps keep range and dart in.
+      const rd = Math.hypot(px - e.x, py - e.y) || 1, id = e.def.id;
+      const ring = id === 'wisp' ? 62 : id === 'skeleton' ? 30 : 14, lead = Math.min(1, rd / 140);
+      let tx = px + Math.cos(e.slot) * ring * lead, ty = py + Math.sin(e.slot) * ring * 0.6 * lead;
+      if (id === 'wisp') { e.modeT -= dt; if (e.modeT <= 0) { e.mode = e.mode ? 0 : 1; e.modeT = e.mode ? 0.9 : 2.2 + Math.random(); } if (e.mode) { tx = px; ty = py; } e.slot += dt * 0.6; }
+      let spd = 1;
+      if (id === 'brute') {
+        e.modeT -= dt;
+        if (e.mode === 0 && rd < 95 && e.modeT <= 0) { e.mode = 1; e.modeT = 0.6; e.flash = 0; }
+        else if (e.mode === 1) { spd = 0; e.white.visible = Math.sin(e.t * 40) > 0; if (e.modeT <= 0) { e.mode = 2; e.modeT = 0.55; e.cdx = (px - e.x) / rd; e.cdy = (py - e.y) / rd; } }
+        else if (e.mode === 2) { spd = 3.4; tx = e.x + e.cdx * 100; ty = e.y + e.cdy * 100; if (e.modeT <= 0) { e.mode = 0; e.modeT = 2.5; } }
+      }
+      let dx = tx - e.x, dy = ty - e.y; const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+      if (d < 3 && rd > 10) { dx = (px - e.x) / rd; dy = (py - e.y) / rd; }
+      let sx = 0, sy = 0; const cgx = Math.floor(e.x / C), cgy = Math.floor(e.y / C);
       for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
-        const a = this.grid.get((gx + ox + 1000) * 4096 + gy + oy + 1000); if (!a) continue;
+        const a = this.grid.get((cgx + ox + 1000) * 4096 + cgy + oy + 1000); if (!a) continue;
         for (const o of a) { if (o === e) continue; const ex = e.x - o.x, ey = e.y - o.y, dd = Math.hypot(ex, ey), min = e.def.r + o.def.r; if (dd < min && dd > 0.01) { const f = ((min - dd) / min) * (o.def.mass / (e.def.mass + o.def.mass)) * 2; sx += (ex / dd) * f; sy += (ey / dd) * f; } }
       }
-      const v = e.def.speed * dt, nx = e.x + dx * v + sx * 0.8 + e.kx * 0.5, ny = e.y + dy * v * 0.8 + sy * 0.8 + e.ky * 0.5;
+      const v = e.def.speed * dt * spd, nx = e.x + dx * v + sx * 0.8 + e.kx * 0.5, ny = e.y + dy * v * 0.8 + sy * 0.8 + e.ky * 0.5;
       e.kx *= 0.82; e.ky *= 0.82;
       if (!blocked(nx, e.y)) e.x = nx; if (!blocked(e.x, ny)) e.y = ny;
       // Real art: play its walk strip (fps scales with speed); stand-ins get a bob instead.
@@ -70,7 +84,7 @@ export class Horde {
       else bob = Math.abs(Math.sin(e.t * 8));
       e.view.position.set(Math.round(e.x), Math.round(e.y)); e.view.zIndex = e.y; e.view.alpha = Math.min(1, e.view.alpha + dt * 4);
       e.body.scale.x = e.white.scale.x = dx < 0 ? -1 : 1; e.body.y = e.white.y = -Math.round(bob);
-      e.white.visible = e.flash > 0;
+      if (!(e.def.id === 'brute' && e.mode === 1)) e.white.visible = e.flash > 0;
       // Judged: a gold rune floats over the head while the mark lasts
       e.judged = Math.max(0, e.judged - dt); e.rune.clear();
       if (e.judged > 0) {

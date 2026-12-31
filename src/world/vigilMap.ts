@@ -15,6 +15,12 @@ export interface LoadedMap { def: GameMap; ground: Container; props: Sprite[]; f
   /** lit braziers: base position + their light (radius can grow) */ braziers: { x: number; y: number; light: import('../fx/lighting').Light; r0: number }[];
   solidAt(x: number, y: number): boolean; slowAt(x: number, y: number): boolean; roadAt(x: number, y: number): boolean; }
 
+/** Every light-giving prop lights the world (candles, mushrooms, tents, statues). */
+const PROP_LIGHT: Record<string, { c: number; r: number; p: number; dy: number; f?: number }> = {
+  candles: { c: 0xffb45a, r: 42, p: 1.2, dy: 10, f: 2 }, mushrooms: { c: 0x7ad8c8, r: 28, p: 0.8, dy: 6 }, tent: { c: 0xffa040, r: 60, p: 0.9, dy: 8, f: 1 },
+  angel_statue: { c: 0x9ab0d8, r: 34, p: 0.6, dy: 30 }, knight_statue: { c: 0xffd890, r: 70, p: 0.8, dy: 30 }, banner: { c: 0xff9a4a, r: 30, p: 0.5, dy: 20, f: 1 },
+  gibbet: { c: 0xff8a3a, r: 36, p: 0.8, dy: 30, f: 2 }, signpost: { c: 0xffb060, r: 40, p: 0.9, dy: 30, f: 2 }, celtic_cross: { c: 0x8ab0c8, r: 22, p: 0.4, dy: 20 },
+};
 export async function loadMap(id: string, actors: Container, light: Lighting): Promise<LoadedMap> {
   const def: GameMap = await (await fetch(`maps/${id}/map.json`)).json();
   const ground = new Container(); const n = Math.ceil((def.w * def.tile) / def.chunk);
@@ -32,6 +38,7 @@ export async function loadMap(id: string, actors: Container, light: Lighting): P
     const s = new Sprite(t); s.anchor.set(0.5, 1); s.position.set(p.x, p.y + 4); s.zIndex = p.y; s.cullable = true; if (p.f) s.scale.x = -1;
     actors.addChild(s); props.push(s); if (p.id) spriteById.set(p.id, s);
     if (p.lit) { const l = light.add({ x: p.x, y: p.y - 14, color: 0xffa64a, radius: 80, power: 1.8, flicker: 1 }); flames.push({ x: p.x, y: p.y - 18 }); braziers.push({ x: p.x, y: p.y, light: l, r0: 80 }); }
+    const L = PROP_LIGHT[p.k]; if (L && !(p.k === 'brazier' && !p.lit)) light.add({ x: p.x, y: p.y - L.dy, color: L.c, radius: L.r, power: L.p, flicker: L.f });
     if (p.k === 'waystone') light.add({ x: p.x, y: p.y - 30, color: 0x8a8460, radius: 44, power: 0.8 });
   }
   const T = def.tile, row = (y: number) => def.solid[Math.floor(y / T)];
