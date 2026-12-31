@@ -54,8 +54,12 @@ road((100, 100), (100, 50)); road((116, 112), (134, 112)); road((84, 114), (62, 
 edge = np.minimum.reduce([xx, yy, W - 1 - xx, H - 1 - yy]); ter[edge < 4 + (n2 * 3).astype(int)] = VOID
 solid = np.zeros((H, W), bool); solid[(ter == DEEP) | (ter == VOID)] = True
 # ---------- props ----------
-SZ = {k: Image.open(f'public/sprites/props/{k}.png').size for k in ['brazier','pillar_broken','pillar','grave_a','grave_b','sarcophagus','dead_tree','great_oak','bones','knight_statue','ruin_wall','cart','fence','waystone']}
-COLL = dict(brazier=0.4, pillar_broken=0.6, pillar=0.45, grave_a=0.4, grave_b=0.4, sarcophagus=0.9, dead_tree=0.35, great_oak=1.4, knight_statue=0.8, ruin_wall=1.0, cart=0.9, fence=0.9, waystone=0.6)
+DRESS = ['rubble','fallen_column','stone_pew','candles','glass_shards','banner','celtic_cross','angel_statue','open_grave','grave_cage','wreath','wood_marker','reeds','rowboat','boulder','root_arch','mushrooms','gibbet','weapon_rack','crates','tent','armour_stand','signpost','cart_wheel']
+SZ = {k: Image.open(f'public/sprites/props/{k}.png').size for k in ['brazier','pillar_broken','pillar','grave_a','grave_b','sarcophagus','dead_tree','great_oak','bones','knight_statue','ruin_wall','cart','fence','waystone'] + DRESS}
+COLL = dict(brazier=0.4, pillar_broken=0.6, pillar=0.45, grave_a=0.4, grave_b=0.4, sarcophagus=0.9, dead_tree=0.35, great_oak=1.4, knight_statue=0.8, ruin_wall=1.0, cart=0.9, fence=0.9, waystone=0.6,
+            rubble=0.7, fallen_column=0.8, stone_pew=0.8, celtic_cross=0.4, angel_statue=0.5, grave_cage=0.8, rowboat=0.8, boulder=0.8, gibbet=0.2, weapon_rack=0.7, crates=0.8, tent=0.8, signpost=0.2)
+decals = []   # (key, px, py) baked flat into the ground chunks
+DECAL = {}
 props = []
 def free(x, y, r=2):
     x0, y0 = int(x / T), int(y / T)
@@ -118,6 +122,65 @@ for i in range(180):
     a = i / 180; side = i % 4; s = 3 + h(i, 41) * 2
     tx, ty = [(a * W, s), (a * W, H - s), (s, a * H), (W - s, a * H)][side]
     put('dead_tree', tx, ty, h(i, 42) > 0.5)
+# ---------- dressing pass (Gemini dressing + decal sheets, 2026-12-31) ----------
+def scatter(keys, cx, cy, rx, ry, n, seed, r=2.0, terr=(GRASS, MUD, FLAG, MOSSFLAG, COBBLE), avoid=None):
+    placed = 0
+    for i in range(n * 6):
+        if placed >= n: break
+        a = h(i, seed) * math.tau; d = math.sqrt(h(i, seed + 1)); tx, ty = cx + math.cos(a) * rx * d, cy + math.sin(a) * ry * d
+        if not (5 < tx < W - 6 and 5 < ty < H - 6) or ter[int(ty), int(tx)] not in terr: continue
+        if abs(tx - 100) < 5 and abs(ty - 113) < 4: continue
+        if free(tx * T, ty * T, r): put(keys[int(h(i, seed + 2) * len(keys))], tx, ty, h(i, seed + 3) > 0.5); placed += 1
+def dec(keys, cx, cy, rx, ry, n, seed, terr=None):
+    for i in range(n):
+        a = h(i, seed) * math.tau; d = math.sqrt(h(i, seed + 1)); tx, ty = cx + math.cos(a) * rx * d, cy + math.sin(a) * ry * d
+        if not (4 < tx < W - 4 and 4 < ty < H - 4) or ter[int(ty), int(tx)] in (DEEP, VOID): continue
+        if terr and ter[int(ty), int(tx)] not in terr: continue
+        decals.append((keys[int(h(i, seed + 2) * len(keys))], int(tx * T + h(i, seed + 4) * T), int(ty * T + h(i, seed + 5) * T), h(i, seed + 3) > 0.5))
+# Sunken Nave: pews in rows, rubble, fallen columns, candles, shattered glass, banners
+for row in range(2):
+    for k in range(3):
+        if free((94 + k * 4) * T, (115 + row * 3) * T, 1.2): put('stone_pew', 94 + k * 4 + (2 if k > 0 else 0), 115 + row * 3)
+for x, y in [(94, 104), (106, 104), (99, 109), (102, 109)]:
+    if free(x * T, y * T, 1): put('candles', x, y)
+put('banner', 90, 103); put('banner', 110, 103, True)
+scatter(['rubble', 'fallen_column', 'rubble', 'glass_shards', 'candles'], 100, 112, 20, 15, 20, 101, 1.8)
+dec(['flagstones', 'wax', 'pottery', 'blood', 'bones_flat', 'scorch', 'flagstones'], 100, 112, 18, 13, 26, 111)
+# Weeping Graves: crosses, angels, open graves, cages, wreaths, wooden markers
+scatter(['celtic_cross', 'wood_marker', 'celtic_cross', 'wood_marker', 'open_grave', 'wreath'], 158, 112, 27, 30, 50, 201, 1.1)
+scatter(['angel_statue', 'grave_cage'], 158, 112, 22, 26, 6, 211, 3)
+dec(['leaves', 'moss', 'footprints', 'bones_flat', 'leaves', 'wax'], 158, 112, 28, 32, 40, 221)
+# Drowned Ford: reeds in the marsh shallows, boats, boulders, mushrooms
+scatter(['reeds'], 44, 118, 32, 26, 70, 301, 0.9, terr=(MARSH,))
+scatter(['rowboat', 'boulder', 'boulder', 'mushrooms'], 44, 118, 34, 28, 20, 311, 2.2, terr=(MARSH, MUD, GRASS))
+dec(['puddle', 'moss', 'roots', 'puddle'], 44, 118, 32, 26, 30, 321)
+# Hollow Bough: root arches, gibbets, mushrooms, boulders
+for x, y, f in [(43, 58, False), (63, 44, True)]:
+    if free(x * T, y * T, 3): put('root_arch', x, y, f)
+scatter(['gibbet', 'mushrooms', 'mushrooms', 'boulder', 'mushrooms', 'boulder'], 52, 50, 22, 18, 28, 401, 1.8)
+dec(['roots', 'leaves', 'leaves_feather', 'roots', 'moss'], 52, 50, 22, 18, 34, 411)
+# Vigil's Plinth: a war camp before the statue
+for x, y, f in [(90, 40, False), (110, 40, True)]:
+    if free(x * T, y * T, 3): put('tent', x, y, f)
+for x, y in [(88, 30), (112, 30), (90, 25), (110, 25)]:
+    if free(x * T, y * T, 1.5): put('banner', x, y, x > 100)
+for x, y in [(97, 32), (103, 32)]:
+    if free(x * T, y * T, 1): put('candles', x, y)
+scatter(['weapon_rack', 'crates', 'armour_stand', 'crates', 'weapon_rack'], 100, 36, 22, 14, 18, 501, 2.0)
+decals.append(('chalk_circle', 100 * T, 33 * T, False))
+dec(['flagstones', 'coins_shield', 'scorch', 'footprints', 'flagstones'], 100, 34, 22, 14, 22, 511)
+# Roads: signposts at the junctions, spilled wheels and crates, weeds between cobbles
+for x, y in [(103, 99), (117, 109), (83, 111), (91, 98)]:
+    if free(x * T, y * T, 1.5): put('signpost', x, y)
+dec(['cobble_weeds', 'gravel', 'footprints', 'cobble_weeds'], 100, 100, 95, 95, 700, 601, terr=(COBBLE,))
+# Wilderness: boulders, mushrooms, old markers, wheels between regions
+for i in range(260):
+    tx, ty = 8 + h(i, 701) * (W - 16), 8 + h(i, 702) * (H - 16)
+    if any(abs(tx - c[0]) < 20 and abs(ty - c[1]) < 16 for c in [r['c'] for r in R.values()]): continue
+    if ter[int(ty), int(tx)] in (GRASS, MUD) and free(tx * T, ty * T, 3):
+        put(['boulder', 'mushrooms', 'wood_marker', 'cart_wheel', 'boulder', 'rubble'][int(h(i, 703) * 6)], tx, ty, h(i, 704) > 0.5)
+dec(['leaves', 'moss', 'gravel', 'bones_flat', 'leaves_feather', 'roots'], 100, 100, 96, 96, 1400, 801, terr=(GRASS, MUD))
+for k in set(d[0] for d in decals): DECAL[k] = np.array(Image.open(f'art/official/decals/{k}.png').convert('RGBA')).astype(np.int16)
 spawn = dict(x=100 * T + 8, y=113 * T + 8)
 for dy in range(-2, 3):
     for dx in range(-3, 4): solid[113 + dy, 100 + dx] = False
@@ -154,6 +217,13 @@ def bake_chunk(cx, cy):
     for d in (2, 4):
         for sh in [(0, d), (d, 0), (0, -d), (-d, 0)]: rim |= np.roll(wet, sh, (0, 1)) & ~wet
     img[rim] = img[rim] * 0.72
+    # flat decals, alpha-pasted (cropped to this chunk)
+    for k, dx, dy, fl in decals:
+        d = DECAL[k][:, ::-1] if fl else DECAL[k]; dh, dw = d.shape[:2]; X, Y = dx - dw // 2 - x0, dy - dh // 2 - y0
+        if X >= w or Y >= hh or X + dw <= 0 or Y + dh <= 0: continue
+        sx0, sy0 = max(0, -X), max(0, -Y); sx1, sy1 = min(dw, w - X), min(dh, hh - Y)
+        sub = d[sy0:sy1, sx0:sx1]; m = sub[..., 3] > 0; reg = img[Y + sy0:Y + sy1, X + sx0:X + sx1]
+        reg[m] = (reg[m] * 0.2 + sub[..., :3][m] * 0.8).astype(np.int16)
     # cold, low-contrast grade so actors pop
     img = (img * 0.92 + np.array([0, 2, 6])).clip(0, 255)
     return Image.fromarray(img.astype(np.uint8)).quantize(96, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)

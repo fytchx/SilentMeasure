@@ -3,7 +3,7 @@ import { Container, Filter, GlProgram, Sprite, Texture } from 'pixi.js';
 /** Unlit 1 px outlines (spec 9.2). Mirror sprites of whatever should read through the dark go into an
  *  OutlineLayer; one filter pass draws a solid ring of `color` around their union, and nothing inside it,
  *  so the lit sprite underneath stays as it is. Placed above the light map, so darkness never dims it. */
-const vertex = `in vec2 aPosition; out vec2 vTextureCoord;
+export const vertex = `in vec2 aPosition; out vec2 vTextureCoord;
 uniform vec4 uInputSize; uniform vec4 uOutputFrame; uniform vec4 uOutputTexture;
 void main(void){ vec2 p = aPosition * uOutputFrame.zw + uOutputFrame.xy;
   p.x = p.x * (2.0 / uOutputTexture.x) - 1.0; p.y = p.y * (2.0 * uOutputTexture.z / uOutputTexture.y) - uOutputTexture.z;

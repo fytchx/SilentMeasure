@@ -7,7 +7,7 @@ import { Graphics, Renderer, RenderTexture, Sprite } from 'pixi.js';
 export interface Light { x: number; y: number; color: number; radius: number; power?: number; flicker?: number; ttl?: number }
 
 export class Lighting {
-  ambient = 0x7d87ad;
+  ambient = 0x8690b6;
   lights: Light[] = [];
   view = new Sprite();
   private g = new Graphics();

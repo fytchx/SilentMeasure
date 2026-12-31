@@ -3,6 +3,7 @@ import { AnimatedSprite, Application, Assets, Container, Graphics, RenderTexture
 import { Fx, HOLY } from './fx/fx';
 import { Ctx, SpellDef, TEMPLAR_SPELLS, canCast, castSpell, liveZones, onKill, stepSpells } from './combat/spells';
 import { OutlineLayer } from './fx/outline';
+import { makeGrade } from './fx/grade';
 import { JUDGE } from './combat/targets';
 import { iconURL } from './art/pixel';
 import { CharacterBaker } from './character/baker';
@@ -22,6 +23,7 @@ document.body.prepend(app.canvas);
 let SCALE = 3;
 let rt = RenderTexture.create({ width: 8, height: 8, scaleMode: 'nearest' });
 const view = new Sprite(rt); app.stage.addChild(view);
+const grade = makeGrade(); view.filters = [grade.filter];
 const flashLayer = new Graphics(); flashLayer.blendMode = 'add'; app.stage.addChild(flashLayer);
 // Edge warnings (screen space): heavies, empowered mobs (later elites, bosses, projectiles). Trash never gets one.
 const edgeLayer = new Container(); app.stage.addChild(edgeLayer);
@@ -338,6 +340,7 @@ reset(); paused = true;
   $('s-resume').onclick = () => { box.style.display = 'none'; paused = was; };
   $('s-num').onclick = () => { fx.opts.numbers = !fx.opts.numbers; lab('s-num', fx.opts.numbers); };
   $('s-shake').onclick = () => { fx.opts.shake = !fx.opts.shake; lab('s-shake', fx.opts.shake); };
+  $('s-grade').onclick = () => { const on = !view.filters?.length; view.filters = on ? [grade.filter] : []; lab('s-grade', on); };
   $('s-restart').onclick = () => { box.style.display = 'none'; reset(); paused = false; };
 }
 document.getElementById('begin')!.onclick = () => { document.getElementById('title')!.style.display = 'none'; paused = false; };
@@ -368,6 +371,7 @@ app.ticker.add(t => {
   view.position.set(Math.round(app.screen.width / 2 - (ccx - cx) * zoom), Math.round(app.screen.height / 2 - (ccy - cy) * zoom));
   world.position.set(-cx + fx.shakeX, -cy + fx.shakeY); camX = cx; camY = cy;
   if ((mmT += t.deltaMS) > 66) { mmT = 0; minimap.draw(rx, ry, time, horde.list.filter(e => e.on).map(e => ({ x: e.x, y: e.y, elite: e.def.mass >= 2 }))); }
+  grade.time = time;
   heroLight.x = lx; heroLight.y = ly - 14; footGlow.position.set(lx, ly);
   // unlit outlines: hero always; empowered amber, elites cyan, bosses crimson; objective props pulse
   heroLine.begin(); heroLine.add(hero.texture, lx, ly, hero.anchor.x, hero.anchor.y, hero.scale.x); heroLine.end();
