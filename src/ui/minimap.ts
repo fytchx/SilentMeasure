@@ -44,6 +44,8 @@ export class Minimap {
     if (changed) { const g = this.fog.getContext('2d')!; g.globalCompositeOperation = 'source-over'; g.drawImage(this.base, 0, 0);
       const im = g.getImageData(0, 0, w, h); for (let i = 0; i < w * h; i++) if (!this.seen[i]) im.data[i * 4 + 3] = 0; g.putImageData(im, 0, 0); }
   }
+  /** Hub instances are fully known: no fog. */
+  revealAll() { this.seen.fill(1); const g = this.fog.getContext('2d')!; g.drawImage(this.base, 0, 0); }
   regionAt(px: number, py: number) {
     const T = this.map.def.tile; let best = '', bd = 1e9;
     for (const r of Object.values(this.map.def.regions)) { const d = Math.hypot(r.c[0] - px / T, r.c[1] - py / T); if (d < bd) { bd = d; best = r.name; } }

@@ -11,6 +11,13 @@ import { ANIMS, AnimName, CELL, FEET_Y } from './character/anims';
 import { Character } from './character/types';
 import { TILE } from './world/tilemap';
 import { loadMap, stepFlames } from './world/vigilMap';
+import { Npcs, type Npc } from './world/npcs';
+import { loadProfile, saveProfile, goTo } from './game/profile';
+/** Instance: ?map=town (Emberhold hub, default) or a timed run map (?map=vigil). */
+const MAP_ID = new URLSearchParams(location.search).get('map') ?? 'town';
+const TOWN = MAP_ID === 'town';
+const profile = loadProfile();
+if (TOWN) document.body.classList.add('town');
 import { Minimap } from './ui/minimap';
 import { ART_SLOTS, BASE_STATS, CARDS, Card, ENEMIES, Stats, xpNeed } from './game/data';
 import { art, loadArt } from './game/assets';
@@ -60,9 +67,11 @@ const poiLine = new OutlineLayer(0xd8b070, 0.6), eliteLine = { emp: new OutlineL
 const pipLayer = new Container();
 world.addChild(poiLine.view, eliteLine.emp.view, eliteLine.elite.view, eliteLine.boss.view, heroLine.view, pipLayer);
 world.addChild(fx.top);
-const map = await loadMap('vigil', actors, light); world.addChildAt(map.ground, 0);
+const map = await loadMap(MAP_ID, actors, light);
+if (map.def.ambient) light.ambient = parseInt(map.def.ambient);
+const npcs = await Npcs.load(map.def.npcs ?? [], actors, pipLayer); world.addChildAt(map.ground, 0);
 const zone = { w: map.def.w, h: map.def.h };
-const mmImg = new Image(); mmImg.src = 'maps/vigil/minimap.png'; await mmImg.decode();
+const mmImg = new Image(); mmImg.src = `maps/${MAP_ID}/minimap.png`; await mmImg.decode();
 const minimap = new Minimap(map, mmImg);
 fit(); addEventListener('resize', () => setTimeout(fit, 50));
 // Swarms: cap screen shake and hitstop so a hundred hits don't freeze the game.
@@ -212,7 +221,9 @@ function gameOver() {
   over = true; const box = $('cards'); box.style.display = 'flex';
   const m = Math.floor(time / 60), s = Math.floor(time % 60);
   box.innerHTML = `<h2>You fell</h2><p>Survived ${m}:${String(s).padStart(2, '0')} · ${kills} kills · Level ${lvl}</p>`;
-  const b = document.createElement('button'); b.innerHTML = '<b>Try again</b>'; b.onclick = () => { box.style.display = 'none'; reset(); }; box.appendChild(b);
+  profile.runs++; profile.kills += kills; profile.best = Math.max(profile.best, Math.floor(time)); saveProfile(profile);
+  const home = document.createElement('button'); home.innerHTML = '<b>Return to Emberhold</b><span>The Chronolith pulls you home</span>'; home.onclick = () => goTo('town'); box.appendChild(home);
+  const b = document.createElement('button'); b.innerHTML = '<b>Try again</b><span>Re-enter this timeline</span>'; b.onclick = () => { box.style.display = 'none'; reset(); }; box.appendChild(b);
 }
 function reset() {
   horde.clear(); for (const g of gems) { g.on = false; g.s.visible = false; }
@@ -284,10 +295,11 @@ function step() {
   if (frozen) { frozen = false; if (!hero.loop && hero.currentFrame >= hero.totalFrames - 1) hero.onComplete?.(); else hero.play(); }
   time += dt; kickBudget -= dt; iframes -= dt;
   for (let i = pending.length - 1; i >= 0; i--) { pending[i].at -= dt; if (pending[i].at <= 0) pending.splice(i, 1)[0].run(); }
-  syncCaster(); stepSpells(dt); spawnTick(dt);
+  syncCaster(); stepSpells(dt); if (!TOWN) spawnTick(dt);
+  if (TOWN) talkTarget(npcs.step(dt, time, hero.x, hero.y, blocked));
   stepFlames(fx, map.flames, camX, camY, rt.width, rt.height); minimap.reveal(hero.x, hero.y);
   horde.step(dt, hero.x, hero.y, blocked);
-  if ((atkT -= dt) <= 0) atkT = autoAttack() ? S.atkEvery : 0.1;
+  if (!TOWN && (atkT -= dt) <= 0) atkT = autoAttack() ? S.atkEvery : 0.1;
   // contact damage
   // Every enemy in reach swings on its own cooldown, and hits grow with time: standing in a crowd kills you.
   const dmgMul = 1 + (time / 60) * 0.1; let took = 0;
@@ -342,7 +354,7 @@ function step() {
   stepMoveBuffs(dt, moving);
   if (!busy) { if (moving && anim !== 'run') play('run'); if (!moving && anim !== 'idle') play('idle'); }
   hero.scale.set(facing * HERO_SCALE, HERO_SCALE); hero.zIndex = hero.y;
-  if (Math.floor(time * 10) !== Math.floor((time - dt) * 10)) hud();
+  if (!TOWN && Math.floor(time * 10) !== Math.floor((time - dt) * 10)) hud();
 }
 reset(); paused = true;
 // Settings (gear in the minimap rim)
@@ -354,12 +366,52 @@ reset(); paused = true;
   $('s-shake').onclick = () => { fx.opts.shake = !fx.opts.shake; lab('s-shake', fx.opts.shake); };
   $('s-grade').onclick = () => { const on = !view.filters?.length; view.filters = on ? [grade.filter] : []; lab('s-grade', on); };
   $('s-restart').onclick = () => { box.style.display = 'none'; reset(); paused = false; };
+  $('s-town').onclick = () => goTo('town');
+  if (TOWN) { ($('s-restart') as HTMLElement).style.display = 'none'; ($('s-town') as HTMLElement).style.display = 'none'; }
 }
-document.getElementById('begin')!.onclick = () => { document.getElementById('title')!.style.display = 'none'; paused = false; };
+document.getElementById('begin')!.onclick = () => { document.getElementById('title')!.style.display = 'none'; paused = false; sessionStorage.setItem('ae_in', '1'); toast(map.def.name, TOWN ? 'The last lit town' : 'A timeline of the past'); };
+// Launch -> title -> Play -> town. Coming back from a run (or entering a run) skips the title.
+if (!TOWN || sessionStorage.getItem('ae_in')) { document.getElementById('title')!.style.display = 'none'; paused = false; setTimeout(() => toast(map.def.name, TOWN ? 'The last lit town' : 'A timeline of the past'), 400); }
+function toast(t: string, sub = '') { const el = $('toast'); el.innerHTML = `${t}<small>${sub}</small>`; el.style.opacity = '1'; setTimeout(() => (el.style.opacity = '0'), 2600); }
+// ---- Emberhold: talk to NPCs, step through the Chronolith ----
+let talkNpc: Npc | undefined, talkPortal = false; const talkBtn = $('talk') as HTMLButtonElement, dlg = $('dialog');
+const chrono = map.byId.get('chronolith');
+function talkTarget(n: Npc | undefined) {
+  if (!dlg.style.display || dlg.style.display === 'none') {
+    const nearPortal = !!chrono && Math.hypot(hero.x - chrono.x, (hero.y - chrono.y) * 1.4) < 46;
+    if (n !== talkNpc || nearPortal !== talkPortal) { talkNpc = n; talkPortal = nearPortal && !n;
+      if (talkNpc) { talkBtn.innerHTML = `Talk<small>${talkNpc.def.name}</small>`; talkBtn.style.display = 'block'; }
+      else if (talkPortal) { talkBtn.innerHTML = `Touch<small>The Chronolith</small>`; talkBtn.style.display = 'block'; }
+      else talkBtn.style.display = 'none'; }
+  }
+}
+const SERVICE: Record<string, string> = { forge: 'Forge and salvage', train: 'Train talents', shop: 'Browse wares', stash: 'Open stash' };
+function timelines() {
+  dlg.innerHTML = `<div class="hd"><img src="ui/portrait_vesper.png" alt=""><div><b>The Chronolith</b><i>Choose a timeline</i></div></div><p>The ring hums. Eras drift past inside it like embers on water.</p><div class="acts"></div>`;
+  const acts = dlg.querySelector('.acts')!;
+  const go = document.createElement('button'); go.innerHTML = 'Ashen Vigil<small>The Past · Map 1</small>'; go.onclick = () => goTo('vigil'); acts.append(go);
+  const sealed = document.createElement('button'); sealed.disabled = true; sealed.innerHTML = 'An unknown era<small>Sealed</small>'; acts.append(sealed);
+  const close = document.createElement('button'); close.textContent = 'Step back'; close.onclick = closeDlg; acts.append(close);
+}
+function closeDlg() { dlg.style.display = 'none'; paused = false; talkNpc = undefined; talkPortal = false; }
+function openDlg(n: Npc) {
+  const d = n.def; let i = 0; paused = true; dlg.style.display = 'block'; talkBtn.style.display = 'none';
+  const render = () => {
+    dlg.innerHTML = `<div class="hd"><img src="ui/portrait_${d.id}.png" alt=""><div><b>${d.name}</b><i>${d.title ?? ''}</i></div></div><p>${d.lines![i]}</p><div class="acts"></div>`;
+    const acts = dlg.querySelector('.acts')!;
+    if (i < d.lines!.length - 1) { const nx = document.createElement('button'); nx.textContent = 'Continue'; nx.onclick = () => { i++; render(); }; acts.append(nx); }
+    if (d.action === 'timeline') { const t = document.createElement('button'); t.innerHTML = 'Open the Chronolith<small>Choose a timeline</small>'; t.onclick = timelines; acts.append(t); if (d.id === 'vesper') { profile.quests.speak_vesper = 'done'; saveProfile(profile); } }
+    else if (d.action && SERVICE[d.action]) { const b = document.createElement('button'); b.disabled = true; b.innerHTML = `${SERVICE[d.action]}<small>Opens with the gear update</small>`; acts.append(b); }
+    const bye = document.createElement('button'); bye.textContent = 'Farewell'; bye.onclick = closeDlg; acts.append(bye);
+  };
+  render();
+}
+talkBtn.onclick = () => { if (talkNpc) openDlg(talkNpc); else if (talkPortal) { paused = true; dlg.style.display = 'block'; talkBtn.style.display = 'none'; timelines(); } };
+if (TOWN) { minimap.revealAll?.(); $('time').lastElementChild!.textContent = profile.best ? `${Math.floor(profile.best / 60)}:${String(profile.best % 60).padStart(2, '0')}` : '-'; $('kills').lastElementChild!.textContent = `${profile.kills}`; }
 const pipTex = await Assets.load<Texture>('ui/pip.png'); pipTex.source.scaleMode = 'nearest';
 const POI_SPRITES = map.def.objectives.flatMap(o => o.at.map(id => { const p = map.byId.get(id)!; const s = map.spriteById.get(id); return { obj: o.id, s, x: p.x, top: s ? s.y - s.height : p.y - 10 }; }));
 const pips = POI_SPRITES.map(() => { const s = new Sprite(pipTex); s.anchor.set(0.5, 1); const k = 12 / Math.max(1, pipTex.height); s.scale.set(k); s.tint = 0xffe0a0; pipLayer.addChild(s); return s; });
-const POIS = map.def.objectives.map(o => map.byId.get(o.at[0])).filter(Boolean).map(p => ({ x: p!.x, y: p!.y }));
+const POIS = TOWN ? [] : map.def.objectives.map(o => map.byId.get(o.at[0])).filter(Boolean).map(p => ({ x: p!.x, y: p!.y }));
 (window as any).__game = { get zoom() { return camZ; }, S, hero, torches: map.flames, map, get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; } };
 app.ticker.add(t => {
   acc += t.deltaMS; if (acc > 250) acc = 250; while (acc >= STEP) { step(); acc -= STEP; }
