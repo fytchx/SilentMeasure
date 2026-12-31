@@ -199,7 +199,7 @@ function offerCards() {
   const box = $('cards'); box.innerHTML = `<h2>Level ${lvl}</h2>`; box.style.display = 'flex';
   for (const c of choice) {
     const b = document.createElement('button'); const n = picks.get(c.id) ?? 0;
-    b.innerHTML = `<b>${c.name}</b><span>${c.text}</span><i>${n}/${c.max}</i>`;
+    b.innerHTML = `<img class="em" src="ui/card_${c.id}.png" alt=""><b>${c.name}</b><span>${c.text}</span><i>${n}/${c.max}</i>`;
     b.onclick = () => { c.apply(kit, S); picks.set(c.id, n + 1); box.style.display = 'none'; pendingLevels--; if (pendingLevels > 0) offerCards(); else paused = false; hud(); };
     box.appendChild(b);
   }
