@@ -1,6 +1,6 @@
 import { Container, Graphics, Sprite } from 'pixi.js';
 import { Fx, Theme, HOLY } from '../fx/fx';
-import { Hittable, JUDGED_AMP } from '../combat/targets';
+import { Hittable, JUDGE } from '../combat/targets';
 import { art } from './assets';
 import { EnemyDef } from './data';
 
@@ -22,7 +22,7 @@ export class Enemy implements Hittable {
   }
   hit(fx: Fx, dmg: number, crit: boolean, fromX: number, fromY: number, knock = 2, th: Theme = HOLY) {
     if (!this.on) return;
-    if (this.judged > 0) dmg *= JUDGED_AMP;
+    if (this.judged > 0) dmg *= JUDGE.amp;
     this.hp -= dmg; this.flash = 3; this.barT = 2;
     const dx = this.x - fromX, dy = this.y - fromY, m = Math.hypot(dx, dy) || 1, k = (knock * 2.2) / this.def.mass;
     this.kx += (dx / m) * k; this.ky += (dy / m) * k * 0.6;

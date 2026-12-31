@@ -195,14 +195,17 @@ function skyStrike(c: Ctx, target: Target, b: Extract<Behaviour, { kind: 'strike
   }, () => { rune.destroy(); beam.destroy(); crack.destroy(); obj?.destroy(); objW?.destroy(); orb?.destroy(); });
 }
 
+/** Live ground zones (for 'standing in Hallowed Ground' checks). */
+export const liveZones: { x: number; y: number; r: number }[] = [];
 function zone(c: Ctx, b: Extract<Behaviour, { kind: 'zone' }>) {
   const { fx } = c, th = THEMES[b.theme], R = b.radius; let X = Math.round(c.caster.x), Y = Math.round(c.caster.y);
+  const lz = { x: X, y: Y, r: R }; liveZones.push(lz);
   const g = new Graphics(); g.blendMode = 'add'; fx.ground.addChild(g);
   const light = fx.glow(X, Y, R * 1.3, th.amber, 0, 'ground'); light.height = R * 1.3;
   let acc = 0, rot = 0; fx.ring(X, Y, 4, R, 0.3, th.pale, 3, 'ground', th);
   const bz = b.deathBurst ? { x: X, y: Y, r: R, burst: b.deathBurst, th } : undefined; if (bz) { burstZones.push(bz); burstCtx = c; }
   fx.after(b.duration, (t, dt) => {
-    if (b.follow) { X = Math.round(c.caster.x); Y = Math.round(c.caster.y); light.position.set(X, Y); if (bz) { bz.x = X; bz.y = Y; } }
+    if (b.follow) { X = Math.round(c.caster.x); Y = Math.round(c.caster.y); lz.x = X; lz.y = Y; light.position.set(X, Y); if (bz) { bz.x = X; bz.y = Y; } }
     const fade = t < 0.08 ? t / 0.08 : t > 0.88 ? (1 - t) / 0.12 : 1; rot += dt * 0.9; light.alpha = 0.55 * fade;
     g.clear()
       .ellipse(X, Y, R, Math.round(R * 0.5)).fill({ color: th.amber, alpha: 0.2 * fade })
@@ -214,7 +217,7 @@ function zone(c: Ctx, b: Extract<Behaviour, { kind: 'zone' }>) {
     for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, rr = R * Math.sqrt(0.15 + Math.random() * 0.85) * 0.95, py = Y + Math.sin(a) * rr * 0.5; mote(fx, th, X + Math.cos(a) * rr, py, py < Y ? 'ground' : 'top'); }
     acc += dt;
     if (acc >= b.tick) { acc -= b.tick; for (const tg of c.targets) if (inZone(tg, X, Y, R)) { const r = roll(b.dmg); tg.hit(fx, r.dmg, r.crit, X, Y, 0.5, th); for (let i = 0; i < 4; i++) mote(fx, th, tg.x + (Math.random() - 0.5) * 8, tg.y - Math.random() * 6, 'top', 2); } }
-  }, () => { g.destroy(); light.destroy(); if (bz) burstZones.splice(burstZones.indexOf(bz), 1); });
+  }, () => { g.destroy(); light.destroy(); liveZones.splice(liveZones.indexOf(lz), 1); if (bz) burstZones.splice(burstZones.indexOf(bz), 1); });
 }
 
 function orbit(c: Ctx, b: Extract<Behaviour, { kind: 'orbit' }>) {

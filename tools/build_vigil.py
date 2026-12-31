@@ -180,6 +180,6 @@ OBJ = [
   dict(id='waystone', name='Waystone', region='sunken_nave', at=['waystone'], icon='waystone', pct=0),
 ]
 json.dump(dict(name='Ashen Vigil', w=W, h=H, tile=T, chunk=CH, spawn=spawn, regions=R, objectives=OBJ, props=props,
-               solid=[''.join('#' if s else ('~' if ter[y, x] == MARSH else '.') for x, s in enumerate(row)) for y, row in enumerate(solid)]),
+               solid=[''.join('#' if s else ('~' if ter[y, x] == MARSH else ('=' if ter[y, x] == COBBLE else '.')) for x, s in enumerate(row)) for y, row in enumerate(solid)]),
           open(f'{OUT}/map.json', 'w'), separators=(',', ':'))
 print('props', len(props), 'chunks', n * n, 'MB', round(sum(os.path.getsize(f'{OUT}/{f}') for f in os.listdir(OUT)) / 1e6, 2))

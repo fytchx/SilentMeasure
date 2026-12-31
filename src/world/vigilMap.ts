@@ -11,7 +11,9 @@ export interface GameMap {
   regions: Record<string, { name: string; c: [number, number] }>; objectives: MapObjective[]; props: MapProp[]; solid: string[];
 }
 export interface LoadedMap { def: GameMap; ground: Container; props: Sprite[]; flames: { x: number; y: number }[]; byId: Map<string, MapProp>;
-  solidAt(x: number, y: number): boolean; slowAt(x: number, y: number): boolean; }
+  /** sprite of each prop that has an id (objective props) */ spriteById: Map<string, Sprite>;
+  /** lit braziers: base position + their light (radius can grow) */ braziers: { x: number; y: number; light: import('../fx/lighting').Light; r0: number }[];
+  solidAt(x: number, y: number): boolean; slowAt(x: number, y: number): boolean; roadAt(x: number, y: number): boolean; }
 
 export async function loadMap(id: string, actors: Container, light: Lighting): Promise<LoadedMap> {
   const def: GameMap = await (await fetch(`maps/${id}/map.json`)).json();
@@ -23,19 +25,20 @@ export async function loadMap(id: string, actors: Container, light: Lighting): P
   const keys = [...new Set(def.props.filter(p => p.k !== 'marker').map(p => p.k))];
   const tex = new Map<string, Texture>();
   await Promise.all([...jobs, ...keys.map(async k => { try { const t = await Assets.load<Texture>(`sprites/props/${k}.png`); t.source.scaleMode = 'nearest'; tex.set(k, t); } catch { /* missing art: skipped */ } })]);
-  const props: Sprite[] = []; const flames: { x: number; y: number }[] = []; const byId = new Map<string, MapProp>();
+  const props: Sprite[] = []; const flames: { x: number; y: number }[] = []; const byId = new Map<string, MapProp>(); const spriteById = new Map<string, Sprite>(); const braziers: LoadedMap['braziers'] = [];
   for (const p of def.props) {
     if (p.id) byId.set(p.id, p);
     const t = tex.get(p.k); if (!t) continue;
     const s = new Sprite(t); s.anchor.set(0.5, 1); s.position.set(p.x, p.y + 4); s.zIndex = p.y; s.cullable = true; if (p.f) s.scale.x = -1;
-    actors.addChild(s); props.push(s);
-    if (p.lit) { light.add({ x: p.x, y: p.y - 14, color: 0xffa64a, radius: 80, power: 1.8, flicker: 1 }); flames.push({ x: p.x, y: p.y - 18 }); }
+    actors.addChild(s); props.push(s); if (p.id) spriteById.set(p.id, s);
+    if (p.lit) { const l = light.add({ x: p.x, y: p.y - 14, color: 0xffa64a, radius: 80, power: 1.8, flicker: 1 }); flames.push({ x: p.x, y: p.y - 18 }); braziers.push({ x: p.x, y: p.y, light: l, r0: 80 }); }
     if (p.k === 'waystone') light.add({ x: p.x, y: p.y - 30, color: 0x8a8460, radius: 44, power: 0.8 });
   }
   const T = def.tile, row = (y: number) => def.solid[Math.floor(y / T)];
-  return { def, ground, props, flames, byId,
+  return { def, ground, props, flames, byId, spriteById, braziers,
     solidAt: (x, y) => (row(y)?.[Math.floor(x / T)] ?? '#') === '#',
-    slowAt: (x, y) => row(y)?.[Math.floor(x / T)] === '~' };
+    slowAt: (x, y) => row(y)?.[Math.floor(x / T)] === '~',
+    roadAt: (x, y) => row(y)?.[Math.floor(x / T)] === '=' };
 }
 
 /** Brazier fire: a few rising embers per lit brazier near the camera. */

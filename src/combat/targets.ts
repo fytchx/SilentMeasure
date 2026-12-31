@@ -6,7 +6,7 @@ import { Fx, HOLY, Theme } from '../fx/fx';
 export interface Hittable { x: number; y: number; readonly cy: number; readonly alive: boolean; judged: number; hit(fx: Fx, dmg: number, crit: boolean, fromX: number, fromY: number, knock?: number, th?: Theme): void; }
 
 /** Judged enemies take this much more damage from everything (Templar Holy core mark). */
-export const JUDGED_AMP = 1.1;
+export const JUDGE = { amp: 1.1 };
 
 /** Training dummies with HP, hit flash, knockback, an HP bar and respawn. */
 export class Target {
@@ -28,7 +28,7 @@ export class Target {
 
   hit(fx: Fx, dmg: number, crit: boolean, fromX: number, fromY: number, knock = 2, th: Theme = HOLY) {
     if (!this.alive) return;
-    if (this.judged > 0) dmg = Math.round(dmg * JUDGED_AMP);
+    if (this.judged > 0) dmg = Math.round(dmg * JUDGE.amp);
     this.hp -= dmg; this.flash = 3; this.wob = 1; this.barT = 2.5;
     const dx = this.x - fromX, dy = this.y - fromY, m = Math.hypot(dx, dy) || 1;
     this.kx += (dx / m) * knock; this.ky += (dy / m) * knock * 0.5;

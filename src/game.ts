@@ -1,7 +1,9 @@
 import { Lighting } from './fx/lighting';
 import { AnimatedSprite, Application, Assets, Container, Graphics, RenderTexture, Sprite, Texture, TextureSource } from 'pixi.js';
 import { Fx, HOLY } from './fx/fx';
-import { Ctx, SpellDef, TEMPLAR_SPELLS, canCast, castSpell, onKill, stepSpells } from './combat/spells';
+import { Ctx, SpellDef, TEMPLAR_SPELLS, canCast, castSpell, liveZones, onKill, stepSpells } from './combat/spells';
+import { OutlineLayer } from './fx/outline';
+import { JUDGE } from './combat/targets';
 import { iconURL } from './art/pixel';
 import { CharacterBaker } from './character/baker';
 import { ANIMS, AnimName, CELL, FEET_Y } from './character/anims';
@@ -9,7 +11,7 @@ import { Character } from './character/types';
 import { TILE } from './world/tilemap';
 import { loadMap, stepFlames } from './world/vigilMap';
 import { Minimap } from './ui/minimap';
-import { ART_SLOTS, CARDS, Card, ENEMIES, Stats, xpNeed } from './game/data';
+import { ART_SLOTS, BASE_STATS, CARDS, Card, ENEMIES, Stats, xpNeed } from './game/data';
 import { art, loadArt } from './game/assets';
 import { Enemy, Horde } from './game/enemies';
 
@@ -48,7 +50,12 @@ const world = new Container();
 const fx = new Fx(); world.addChild(fx.ground);
 const light = new Lighting();
 const actors = new Container(); actors.sortableChildren = true; world.addChild(actors);
-world.addChild(light.view); world.addChild(fx.top);
+world.addChild(light.view);
+// Unlit readability layers (spec 9.2): above the light map, below spell FX and damage numbers.
+const poiLine = new OutlineLayer(0xd8b070, 0.6), eliteLine = { emp: new OutlineLayer(0xff8a2a), elite: new OutlineLayer(0x6ae0ff), boss: new OutlineLayer(0xff3a3a) }, heroLine = new OutlineLayer(0xffc060, 0.75);
+const pipLayer = new Container();
+world.addChild(poiLine.view, eliteLine.emp.view, eliteLine.elite.view, eliteLine.boss.view, heroLine.view, pipLayer);
+world.addChild(fx.top);
 const map = await loadMap('vigil', actors, light); world.addChildAt(map.ground, 0);
 const zone = { w: map.def.w, h: map.def.h };
 const mmImg = new Image(); mmImg.src = 'maps/vigil/minimap.png'; await mmImg.decode();
@@ -62,7 +69,11 @@ const spawn = map.def.spawn;
 // Spell glows light up the world (and the hero/enemies) for a moment.
 const rawGlow = fx.glow.bind(fx);
 fx.glow = (x, y, r, c, a = 1, layer = 'top', life = 0) => { if (light.lights.length < 60) light.add({ x, y, color: c, radius: Math.max(24, r * 1.8), power: Math.min(1, a), ttl: Math.max(0.15, life || 0.25) }); return rawGlow(x, y, r, c, a, layer, life); };
-const heroLight = light.add({ x: 0, y: 0, color: 0x6a6050, radius: 46 });
+const heroLight = light.add({ x: 0, y: 0, color: 0x7a6448, radius: 46 });
+// Warm foot glow (~38 px) so the hero never sinks into a dark horde.
+const footGlow = new Graphics(); footGlow.blendMode = 'add';
+for (const [rx, a] of [[19, 0.07], [14, 0.08], [9, 0.1]] as const) footGlow.ellipse(0, 0, rx, Math.round(rx * 0.45)).fill({ color: 0xffa040, alpha: a });
+fx.ground.addChild(footGlow);
 const tileSolid = (x: number, y: number) => map.solidAt(x, y);
 const blocked = (x: number, y: number) => { for (const [ox, oy] of [[-4, -2], [4, -2], [-4, 2], [4, 2]]) if (tileSolid(x + ox, y + oy)) return true; return false; };
 
@@ -80,13 +91,44 @@ function setShield(inHand: boolean) {
 }
 
 // ---- run state ----
-const S: Stats = { maxHp: 180, hp: 180, speed: 78, atkDmg: 22, atkEvery: 0.85, magnet: 26 };
+const S: Stats = { ...BASE_STATS };
 let kit: SpellDef[] = []; const cds: number[] = []; const picks = new Map<string, number>();
 let time = 0, kills = 0, lvl = 1, xp = 0, iframes = 0, atkT = 0, spawnT = 0, paused = false, over = false, pendingLevels = 0;
 const pending: { at: number; run: () => void }[] = [];
-const horde = new Horde(160, actors, e => { kills++; dropGem(e.x, e.y, Math.round(e.def.xp * (e.empowered ? 2.5 : 1))); onKill(e.x, e.y); });
+const horde = new Horde(160, actors, e => { kills++; dropGem(e.x, e.y, Math.round(e.def.xp * (e.empowered ? 2.5 : 1))); onKill(e.x, e.y); maybeVial(e); });
 const caster = { x: 0, y: 0, facing: 1 };
-const ctx: Ctx = { fx, targets: horde.list, caster, actors, setShield };
+// Vengeful Aegis: catching the returning shield shaves time off Verdict.
+const ctx: Ctx = { fx, targets: horde.list, caster, actors, setShield: (inHand: boolean) => {
+  setShield(inHand); if (inHand && S.aegisCatch > 0) { const i = kit.findIndex(k => k.id === 'verdict'); if (i >= 0) cds[i] = Math.max(0, cds[i] - S.aegisCatch); }
+} };
+
+// ---- sustain (spec 9.1): Ember-Drops, lit braziers, flask ----
+type Vial = { s: Sprite; x: number; y: number; on: boolean; pull: boolean; l?: import('./fx/lighting').Light };
+const vials: Vial[] = Array.from({ length: 24 }, () => { const s = new Sprite(art('pickups/ember_vial').frames[0]); s.anchor.set(0.5, 1); s.visible = false; actors.addChild(s); return { s, x: 0, y: 0, on: false, pull: false }; });
+function maybeVial(e: Enemy) {
+  const heavy = e.def.mass >= 2 || e.empowered; if (Math.random() >= (heavy ? 0.1 : 0.04) + S.vialChance) return;
+  const v = vials.find(v => !v.on); if (!v) return; Object.assign(v, { x: e.x, y: e.y, on: true, pull: false }); v.s.visible = true;
+  v.l = light.add({ x: e.x, y: e.y - 6, color: 0xff4a3a, radius: 20, power: 0.9, flicker: 2 });
+}
+const flask = { charges: 2, max: 2, cd: 0 };
+let brazHeal = 0, brazCd = 0, healAcc = 0, calmT = 0, wasInGround = false, strideT = 0;
+function heal(n: number) { const before = S.hp; S.hp = Math.min(S.maxHp, S.hp + n); const got = S.hp - before; if (got > 0) { healAcc += got; } return got; }
+function resetSustain() {
+  for (const v of vials) { v.on = false; v.s.visible = false; if (v.l) light.remove(v.l); v.l = undefined; }
+  flask.charges = flask.max; flask.cd = 0; brazHeal = brazCd = healAcc = calmT = strideT = 0; wasInGround = false; flaskUI();
+}
+function flaskUI() {
+  const b = document.getElementById('flask'); if (!b) return;
+  b.classList.toggle('empty', flask.charges <= 0); (b.querySelector('b') as HTMLElement).textContent = `${flask.charges}`;
+  (b.querySelector('.cd') as HTMLElement).style.background = flask.cd > 0 ? `conic-gradient(#0e1116cc ${(flask.cd / 2) * 360}deg, transparent 0)` : '';
+}
+function drinkFlask() {
+  if (paused || over || flask.charges <= 0 || flask.cd > 0 || S.hp >= S.maxHp) return;
+  flask.charges--; flask.cd = 2; heal(S.maxHp * 0.4);
+  fx.ring(hero.x, hero.y, 4, 24, 0.35, 0xff8a7a, 2); fx.burst(hero.x, hero.y - 20, 12, 50, { ramp: [0xffe0d0, 0xff6a5a, 0xa82828], vy: -30, life: 0.5, size: 2, size1: 1 }); flaskUI();
+}
+document.getElementById('flask')!.onpointerdown = e => { e.preventDefault(); drinkFlask(); };
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 'q') drinkFlask(); });
 
 // ---- xp gems (pooled) ----
 type Gem = { s: Sprite; x: number; y: number; v: number; on: boolean; pull: boolean };
@@ -170,7 +212,7 @@ function gameOver() {
 }
 function reset() {
   horde.clear(); for (const g of gems) { g.on = false; g.s.visible = false; }
-  Object.assign(S, { maxHp: 180, hp: 180, speed: 78, atkDmg: 22, atkEvery: 0.85, magnet: 26 });
+  Object.assign(S, BASE_STATS); JUDGE.amp = 1.1; resetSustain();
   time = kills = xp = atkT = spawnT = pendingLevels = 0; lvl = 1; iframes = 0; paused = over = false; picks.clear();
   setKit(structuredClone(TEMPLAR_SPELLS.map(s => ({ ...s, icon: s.icon }))) as SpellDef[]);
   hero.position.set(spawn.x, spawn.y); hero.alpha = 1; shieldIn = true; bakeHero(); busy = false; play('idle'); hud();
@@ -205,6 +247,27 @@ function spawnTick(dt: number) {
   }
 }
 
+// ---- movement speed (spec 10.1) ----
+/** Base x terrain x Road Stride x Vigil Wind x Brazier's Grace x Consecrated Stride, soft-capped at 135 px/s. */
+let speedFx = { road: false, wind: false };
+function moveSpeed() {
+  const road = map.roadAt(hero.x, hero.y), wind = calmT >= 3;
+  let inBrazier = false; for (const b of map.braziers) if (Math.hypot(hero.x - b.x, (hero.y - b.y) * 1.3) < b.r0 * 0.7 * (1 + S.spark)) inBrazier = true;
+  let mul = (map.slowAt(hero.x, hero.y) ? 0.7 : 1) * (road ? 1.18 : 1) * (wind ? 1.25 : 1) * (inBrazier ? 1.1 : 1);
+  if (strideT > 0) mul *= 1 + 0.22 + 0.11 * (S.stride - 1);
+  speedFx = { road, wind }; return Math.min(135, S.speed * mul);
+}
+function stepMoveBuffs(dt: number, moving: boolean) {
+  let threat = false; for (const e of horde.list) if (e.on && Math.abs(e.x - hero.x) < 180 && Math.hypot(e.x - hero.x, e.y - hero.y) < 180) { threat = true; break; }
+  calmT = threat ? 0 : calmT + dt;
+  let inGround = false; for (const z of liveZones) if (Math.hypot(hero.x - z.x, (hero.y - z.y) * 2) <= z.r) inGround = true;
+  if (wasInGround && !inGround && S.stride > 0) strideT = 2.5 + (S.stride - 1);
+  wasInGround = inGround; strideT -= dt;
+  // golden speed dust while a speed boon is running
+  if (moving && (speedFx.road || speedFx.wind || strideT > 0) && Math.random() < (speedFx.wind || strideT > 0 ? 0.5 : 0.22))
+    fx.emit({ x: hero.x + (Math.random() - 0.5) * 10, y: hero.y - 1, vx: (Math.random() - 0.5) * 8, vy: -10 - Math.random() * 10, life: 0.4, size: 1, size1: 1, ramp: [0xfff4c0, 0xffd060, 0xc89030], drag: 2 });
+}
+
 // ---- simulation ----
 let camX = 0, camY = 0, mmT = 0;
 const STEP = 1000 / 60; let acc = 0, frozen = false, hpx = 0, hpy = 0;
@@ -222,7 +285,7 @@ function step() {
   if ((atkT -= dt) <= 0) atkT = autoAttack() ? S.atkEvery : 0.1;
   // contact damage
   if (iframes <= 0) for (const e of horde.list) if (e.on && Math.abs(e.x - hero.x) < e.def.r + 4 && Math.abs(e.y - hero.y) < 5) {
-    S.hp -= e.def.dmg; iframes = 0.5; fx.number(hero.x, hero.y - 50, e.def.dmg, 0xff4a3a); fx.kick(2, 0); hero.tint = 0xff8080;
+    S.hp -= e.def.dmg; iframes = 0.5; calmT = 0; fx.number(hero.x, hero.y - 50, e.def.dmg, 0xff4a3a); fx.kick(2, 0); hero.tint = 0xff8080;
     if (S.hp <= 0) { hero.alpha = 0.4; gameOver(); } break;
   }
   if (iframes < 0.35) hero.tint = 0xffffff;
@@ -234,6 +297,22 @@ function step() {
     if (d < 5) { g.on = false; g.s.visible = false; xp += g.v; while (xp >= xpNeed(lvl)) { xp -= xpNeed(lvl); lvl++; pendingLevels++; } }
     g.s.position.set(Math.round(g.x), Math.round(g.y + Math.sin(time * 4 + g.x) * 1)); g.s.zIndex = g.y - 1;
   }
+  // vials: vacuum inside 160 px (x1.15 per Brazier's Spark)
+  const vac = 160 * (1 + S.spark * 0.5);
+  for (const v of vials) {
+    if (!v.on) continue; const dx = hero.x - v.x, dy = hero.y - 8 - v.y, d = Math.hypot(dx, dy);
+    if (d < vac) v.pull = true;
+    if (v.pull) { const sp = Math.min(d, 220 * dt); v.x += (dx / (d || 1)) * sp; v.y += (dy / (d || 1)) * sp; }
+    if (d < 6) { v.on = false; v.s.visible = false; if (v.l) light.remove(v.l); v.l = undefined; heal(S.maxHp * 0.18 * (1 + S.vialHeal)); fx.ring(hero.x, hero.y, 3, 18, 0.3, 0xff7a6a, 1); }
+    v.s.position.set(Math.round(v.x), Math.round(v.y + Math.sin(time * 5 + v.x) * 1.5)); v.s.zIndex = v.y; if (v.l) { v.l.x = v.x; v.l.y = v.y - 6; }
+  }
+  // lit braziers: +4% max HP/s inside the light; 15 s recharge after healing 25% max HP
+  let inBrazier = false;
+  for (const b of map.braziers) { b.light.radius = b.r0 * (1 + S.spark); if (Math.hypot(hero.x - b.x, (hero.y - b.y) * 1.3) < b.r0 * 0.7 * (1 + S.spark)) inBrazier = true; }
+  brazCd -= dt;
+  if (inBrazier && brazCd <= 0 && S.hp < S.maxHp) { brazHeal += heal(S.maxHp * 0.04 * dt); if (brazHeal >= S.maxHp * 0.25) { brazHeal = 0; brazCd = 15; } if (Math.random() < 0.3) fx.emit({ x: hero.x + (Math.random() - 0.5) * 14, y: hero.y - Math.random() * 30, vy: -22, life: 0.5, size: 2, size1: 1, ramp: [0xfff0c0, 0xffb060, 0xd8701e] }); }
+  if (healAcc >= 4) { fx.number(hero.x, hero.y - 52, Math.round(healAcc), 0x7aff8a); healAcc = 0; }
+  flask.cd = Math.max(0, flask.cd - dt); if (flask.cd > 0 || (time * 60) % 10 < 1) flaskUI();
   if (pendingLevels > 0 && !paused) { fx.ring(hero.x, hero.y, 4, 30, 0.4, HOLY.pale, 2); offerCards(); }
   kit.forEach((sp, i) => { if (cds[i] > 0) cds[i] = Math.max(0, cds[i] - dt); const el = document.querySelector<HTMLElement>(`#sk${i} .cd`); if (el) el.style.background = cds[i] > 0 ? `conic-gradient(#0e1116cc ${(cds[i] / sp.cooldown) * 360}deg, transparent 0)` : 'transparent'; });
   // movement: never locked by attacks or casts (survivor rule)
@@ -242,10 +321,11 @@ function step() {
   if (keys.has('w') || keys.has('arrowup')) my = -1; if (keys.has('s') || keys.has('arrowdown')) my = 1;
   const m = Math.hypot(mx, my), moving = m > 0.2;
   if (moving) {
-    const v = (S.speed / 60) * Math.min(1, m) / m * (map.slowAt(hero.x, hero.y) ? 0.7 : 1), nx = hero.x + mx * v, ny = hero.y + my * v * 0.8;
+    const v = (moveSpeed() / 60) * Math.min(1, m) / m, nx = hero.x + mx * v, ny = hero.y + my * v * 0.8;
     if (!blocked(nx, hero.y)) hero.x = nx; if (!blocked(hero.x, ny)) hero.y = ny;
     if (!busy && Math.abs(mx) > 0.15) facing = Math.sign(mx);
   }
+  stepMoveBuffs(dt, moving);
   if (!busy) { if (moving && anim !== 'run') play('run'); if (!moving && anim !== 'idle') play('idle'); }
   hero.scale.x = facing; hero.zIndex = hero.y;
   if (Math.floor(time * 10) !== Math.floor((time - dt) * 10)) hud();
@@ -261,6 +341,9 @@ reset(); paused = true;
   $('s-restart').onclick = () => { box.style.display = 'none'; reset(); paused = false; };
 }
 document.getElementById('begin')!.onclick = () => { document.getElementById('title')!.style.display = 'none'; paused = false; };
+const pipTex = await Assets.load<Texture>('ui/pip.png'); pipTex.source.scaleMode = 'nearest';
+const POI_SPRITES = map.def.objectives.flatMap(o => o.at.map(id => { const p = map.byId.get(id)!; const s = map.spriteById.get(id); return { obj: o.id, s, x: p.x, top: s ? s.y - s.height : p.y - 10 }; }));
+const pips = POI_SPRITES.map(() => { const s = new Sprite(pipTex); s.anchor.set(0.5, 1); const k = 12 / Math.max(1, pipTex.height); s.scale.set(k); s.tint = 0xffe0a0; pipLayer.addChild(s); return s; });
 const POIS = map.def.objectives.map(o => map.byId.get(o.at[0])).filter(Boolean).map(p => ({ x: p!.x, y: p!.y }));
 (window as any).__game = { get zoom() { return camZ; }, S, hero, torches: map.flames, map, get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; } };
 app.ticker.add(t => {
@@ -285,7 +368,17 @@ app.ticker.add(t => {
   view.position.set(Math.round(app.screen.width / 2 - (ccx - cx) * zoom), Math.round(app.screen.height / 2 - (ccy - cy) * zoom));
   world.position.set(-cx + fx.shakeX, -cy + fx.shakeY); camX = cx; camY = cy;
   if ((mmT += t.deltaMS) > 66) { mmT = 0; minimap.draw(rx, ry, time, horde.list.filter(e => e.on).map(e => ({ x: e.x, y: e.y, elite: e.def.mass >= 2 }))); }
-  heroLight.x = lx; heroLight.y = ly - 14;
+  heroLight.x = lx; heroLight.y = ly - 14; footGlow.position.set(lx, ly);
+  // unlit outlines: hero always; empowered amber, elites cyan, bosses crimson; objective props pulse
+  heroLine.begin(); heroLine.add(hero.texture, lx, ly, hero.anchor.x, hero.anchor.y, hero.scale.x); heroLine.end();
+  for (const l of Object.values(eliteLine)) l.begin();
+  for (const e of horde.list) { if (!e.on) continue; const L = e.def.tier === 'boss' ? eliteLine.boss : e.def.tier === 'elite' ? eliteLine.elite : e.empowered ? eliteLine.emp : null;
+    if (L) L.add(e.body.texture, e.view.x, e.view.y + e.body.y, 0.5, 1, e.body.scale.x); }
+  for (const l of Object.values(eliteLine)) l.end();
+  const pulse = 0.35 + 0.35 * (0.5 + 0.5 * Math.sin(time * 3)); poiLine.setColor(0xd8b070, pulse); poiLine.begin();
+  POI_SPRITES.forEach((p, i) => { const s = p.s, done = minimap.done.has(p.obj); if (s && !done) poiLine.add(s.texture, s.x, s.y, 0.5, 1, s.scale.x);
+    const pip = pips[i]; pip.visible = !done; pip.position.set(p.x, Math.round(p.top - 6 + Math.sin(time * 2.2 + i) * 2.5)); });
+  poiLine.end();
   light.update(app.renderer, vw, vh, cx, cy, t.deltaMS / 1000);
   app.renderer.render({ container: world, target: rt, clear: true });
   hero.position.set(rx, ry);
