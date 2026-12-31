@@ -27,9 +27,9 @@ export class OutlineLayer {
   setColor(color: number, alpha = 1) { const v = this.u.uColor; v[0] = ((color >> 16) & 255) / 255; v[1] = ((color >> 8) & 255) / 255; v[2] = (color & 255) / 255; v[3] = alpha; }
   /** Call once per rendered frame, then add() each sprite to outline, then end(). */
   begin() { this.used = 0; }
-  add(t: Texture, x: number, y: number, ax: number, ay: number, sx = 1) {
+  add(t: Texture, x: number, y: number, ax: number, ay: number, sx = 1, sy = 1) {
     let s = this.pool[this.used]; if (!s) { s = new Sprite(); this.pool.push(s); this.view.addChild(s); }
-    this.used++; s.texture = t; s.anchor.set(ax, ay); s.position.set(x, y); s.scale.x = sx; s.visible = true;
+    this.used++; s.texture = t; s.anchor.set(ax, ay); s.position.set(x, y); s.scale.set(sx, sy); s.visible = true;
   }
   end() { for (let i = this.used; i < this.pool.length; i++) this.pool[i].visible = false; this.view.visible = this.used > 0; }
 }

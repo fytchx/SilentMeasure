@@ -8,7 +8,7 @@
   html,body{margin:0;height:100%;overflow:hidden;background:#0e1116;color:#e8dcc0;font-family:Georgia,serif;touch-action:none;user-select:none}
   canvas{image-rendering:pixelated;display:block}
   /* One-piece HUD: art is 1766x576; every child is placed in art pixels via --u. */
-  #hud{position:fixed;top:0;left:0;width:100vw;height:calc(100vw*576/1766);--u:calc(100vw/1766);z-index:5;pointer-events:none;filter:drop-shadow(0 4px 6px #000a)}
+  #hud{position:fixed;top:4px;left:9vw;width:82vw;height:calc(82vw*576/1766);--u:calc(82vw/1766);z-index:5;pointer-events:none;filter:drop-shadow(0 4px 6px #000a)}
   #hud>.art{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}
   #hud .at{position:absolute}
   #portrait{left:calc(79*var(--u));top:calc(89*var(--u));width:calc(221*var(--u));height:calc(266*var(--u));border-radius:50%;overflow:hidden;background:radial-gradient(#3a2a22,#0e0b0c 75%);z-index:2}
@@ -31,11 +31,11 @@
   .hb{z-index:5;pointer-events:auto;border-radius:50%;background:transparent;border:0;padding:0;transform:translate(-50%,-50%);width:calc(130*var(--u));height:calc(130*var(--u))}
   .hb:active{background:radial-gradient(#ffd98a55,transparent 60%)}
   #b-set{left:calc(1330*var(--u));top:calc(80*var(--u))} #b-zin{left:calc(1315*var(--u));top:calc(373*var(--u))} #b-zout{left:calc(1368*var(--u));top:calc(461*var(--u))} #b-map{left:calc(1702*var(--u));top:calc(455*var(--u))}
-  #flask{left:calc(318*var(--u));top:calc(418*var(--u));width:calc(150*var(--u));height:calc(150*var(--u));z-index:6;pointer-events:auto;border:0;padding:0;border-radius:50%;background:url(ui/flask_full.png) center/100% 100% no-repeat;image-rendering:auto;filter:drop-shadow(0 2px 3px #000c)}
+  #flask{position:fixed;left:calc(50% - 16px);bottom:22px;transform:translateX(-50%);width:58px;height:58px;z-index:6;pointer-events:auto;border:0;padding:0;border-radius:50%;background:url(ui/flask_full.png) center/100% 100% no-repeat;filter:drop-shadow(0 2px 4px #000c)}
   #flask::before{content:'';position:absolute;inset:-40%;border-radius:50%}
   #flask.empty{background-image:url(ui/flask_empty.png)}
   #flask .cd{position:absolute;inset:8%;border-radius:50%;pointer-events:none}
-  #flask b{position:absolute;right:-6%;bottom:-6%;min-width:calc(52*var(--u));height:calc(52*var(--u));border-radius:50%;background:radial-gradient(#8a2a10,#2a0c06);border:1px solid #d8b46a;font:bold calc(34*var(--u)) Georgia;line-height:calc(50*var(--u));color:#ffe9b0;text-align:center}
+  #flask b{position:absolute;right:-4px;bottom:-4px;min-width:20px;height:20px;border-radius:50%;background:radial-gradient(#8a2a10,#2a0c06);border:1px solid #d8b46a;font:bold 12px Georgia;line-height:19px;color:#ffe9b0;text-align:center}
   #settings{position:fixed;inset:0;z-index:15;background:#07080bcc;display:none;align-items:center;justify-content:center}
   #settings .win{width:min(300px,80vw);background:#14181f;border:24px solid transparent;border-image:url(ui/frame_square.png) 12 / 24px stretch;image-rendering:pixelated;background-clip:padding-box;padding:8px 6px;display:flex;flex-direction:column;gap:10px}
   #settings h3{margin:0 0 4px;text-align:center;color:#ffd98a;font-variant:small-caps;letter-spacing:3px;font-size:20px}
@@ -71,7 +71,6 @@
   <div class="at" id="lvl">1</div>
   <div class="at" id="hp"><i id="hpf"></i></div><div class="at" id="hpt" style="left:calc(402*var(--u));top:calc(111*var(--u));width:calc(591*var(--u));height:calc(110*var(--u))"></div>
   <div class="at" id="xp"><i id="xpf"></i></div>
-  <button class="at" id="flask" title="Flask (Q)"><span class="cd"></span><b>2</b></button>
   <div class="at plq" id="time"><img src="ui/icon_hourglass.png" alt="" /><span>0:00</span></div>
   <div class="at plq" id="kills"><img src="ui/icon_skull.png" alt="" /><span>0</span></div>
   <div class="at" id="mm"></div><div class="at" id="region"></div>
@@ -81,6 +80,7 @@
 <div id="settings"><div class="win"><h3>Settings</h3>
   <button id="s-num">Damage numbers <b>On</b></button><button id="s-shake">Screen shake <b>On</b></button>
   <button id="s-grade">Atmosphere filter <b>On</b></button><button id="s-restart">Restart run <b></b></button><button id="s-resume">Resume <b></b></button></div></div>
+<button id="flask" title="Flask (Q)"><span class="cd"></span><b>2</b></button>
 <div id="stick"><div id="knob"></div></div>
 <div id="skills"></div>
 <div id="cards"></div>

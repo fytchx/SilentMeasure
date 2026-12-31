@@ -31,6 +31,8 @@ const pointerTex = await Assets.load<Texture>('ui/pointer.png'); pointerTex.sour
 const pointers = Array.from({ length: 6 }, () => { const p = new Sprite(pointerTex); p.anchor.set(0.5); p.visible = false; edgeLayer.addChild(p); return p; });
 /** Camera zoom. BASE shows ~240 world px across a phone (was ~206). Near a point of interest it eases out to
  *  POI_ZOOM x BASE and drifts toward it by at most PULL_MAX px. ~90% of play it sits dead on the hero. */
+/** Scale pass (Zane 2026-12-31, 'a bit of both'): hero drawn at 85% (57 -> ~48 px), world props at 125%. */
+const HERO_SCALE = 0.85;
 const CAM = { viewW: 280, viewH: 520, poiZoom: 0.9, pullMax: 36, pullFrac: 0.18, objR: 230, eliteR: 190, ease: 1.6 };
 let BASE = 2, zoom = 2, camZ = 1, pullX = 0, pullY = 0;
 function fit() {
@@ -339,7 +341,7 @@ function step() {
   }
   stepMoveBuffs(dt, moving);
   if (!busy) { if (moving && anim !== 'run') play('run'); if (!moving && anim !== 'idle') play('idle'); }
-  hero.scale.x = facing; hero.zIndex = hero.y;
+  hero.scale.set(facing * HERO_SCALE, HERO_SCALE); hero.zIndex = hero.y;
   if (Math.floor(time * 10) !== Math.floor((time - dt) * 10)) hud();
 }
 reset(); paused = true;
@@ -384,13 +386,13 @@ app.ticker.add(t => {
   grade.time = time;
   heroLight.x = lx; heroLight.y = ly - 14; footGlow.position.set(lx, ly);
   // unlit outlines: hero always; empowered amber, elites cyan, bosses crimson; objective props pulse
-  heroLine.begin(); heroLine.add(hero.texture, lx, ly, hero.anchor.x, hero.anchor.y, hero.scale.x); heroLine.end();
+  heroLine.begin(); heroLine.add(hero.texture, lx, ly, hero.anchor.x, hero.anchor.y, hero.scale.x, hero.scale.y); heroLine.end();
   for (const l of Object.values(eliteLine)) l.begin();
   for (const e of horde.list) { if (!e.on) continue; const L = e.def.tier === 'boss' ? eliteLine.boss : e.def.tier === 'elite' ? eliteLine.elite : e.empowered ? eliteLine.emp : null;
     if (L) L.add(e.body.texture, e.view.x, e.view.y + e.body.y, 0.5, 1, e.body.scale.x); }
   for (const l of Object.values(eliteLine)) l.end();
   const pulse = 0.35 + 0.35 * (0.5 + 0.5 * Math.sin(time * 3)); poiLine.setColor(0xd8b070, pulse); poiLine.begin();
-  POI_SPRITES.forEach((p, i) => { const s = p.s, done = minimap.done.has(p.obj); if (s && !done) poiLine.add(s.texture, s.x, s.y, 0.5, 1, s.scale.x);
+  POI_SPRITES.forEach((p, i) => { const s = p.s, done = minimap.done.has(p.obj); if (s && !done) poiLine.add(s.texture, s.x, s.y, 0.5, 1, s.scale.x, s.scale.y);
     const pip = pips[i]; pip.visible = !done; pip.position.set(p.x, Math.round(p.top - 6 + Math.sin(time * 2.2 + i) * 2.5)); });
   poiLine.end();
   light.update(app.renderer, vw, vh, cx, cy, t.deltaMS / 1000);
