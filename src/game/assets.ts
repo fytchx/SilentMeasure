@@ -27,3 +27,23 @@ export async function loadArt(slots: { key: string; frames?: number; fallback: s
   }));
 }
 export const art = (key: string) => store.get(key)!;
+
+/** Animated actors from the packed atlas (tools/cut_v1.py): every run enemy and boss in one or two textures,
+ *  so the whole horde draws in a handful of batches. Each anim keeps its frames, white flash silhouettes and feet anchors. */
+export interface Anim { t: Texture[]; w: Texture[]; ax: number[] }
+export type AnimSet = Record<string, Anim>;
+const sets = new Map<string, AnimSet>();
+export async function loadAtlas() {
+  const meta = await (await fetch('sprites/enemies/atlas.json')).json() as { pages: number; frames: Record<string, Record<string, number[][]>> };
+  const pages = await Promise.all(Array.from({ length: meta.pages }, (_, i) => Assets.load<Texture>(`sprites/enemies/atlas_${i}.png`)));
+  pages.forEach(p => (p.source.scaleMode = 'nearest'));
+  for (const [id, anims] of Object.entries(meta.frames)) {
+    const set: AnimSet = {};
+    for (const [name, frs] of Object.entries(anims)) {
+      const t = frs.map(([x, y, w, h, pg]) => new Texture({ source: pages[pg].source, frame: new Rectangle(x, y, w, h) }));
+      set[name] = { t, w: t.map(silhouette), ax: frs.map(f => f[5] / f[2]) };
+    }
+    sets.set(id, set);
+  }
+}
+export const animSet = (id: string) => sets.get(id);

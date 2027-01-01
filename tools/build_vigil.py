@@ -51,7 +51,7 @@ def road(a, b, w=2.2):
         m2 = ((xx - x) ** 2 + (yy - y) ** 2 < (w + 2.5) ** 2) & (ter == GRASS); ter[m2 & (n2 > 0.45)] = MUD
 road((100, 100), (100, 50)); road((116, 112), (134, 112)); road((84, 114), (62, 116)); road((90, 101), (62, 60)); road((100, 125), (100, 185), 1.8)
 # border: dark void ring (solid)
-edge = np.minimum.reduce([xx, yy, W - 1 - xx, H - 1 - yy]); ter[edge < 4 + (n2 * 3).astype(int)] = VOID
+edge = np.minimum.reduce([xx, yy, W - 1 - xx, H - 1 - yy]); ter[edge < 7 + (n2 * 3).astype(int)] = VOID
 solid = np.zeros((H, W), bool); solid[(ter == DEEP) | (ter == VOID)] = True
 # ---------- props ----------
 DRESS = ['rubble','fallen_column','stone_pew','candles','glass_shards','banner','celtic_cross','angel_statue','open_grave','grave_cage','wreath','wood_marker','reeds','rowboat','boulder','root_arch','mushrooms','gibbet','weapon_rack','crates','tent','armour_stand','signpost','cart_wheel']
@@ -77,10 +77,10 @@ def put(k, tx, ty, flip=False, **kw):
 for i in range(10):
     a = i / 10 * math.tau; px, py = 100 + math.cos(a) * 13, 112 + math.sin(a) * 9.5
     put('pillar' if h(i, 3) > 0.45 else 'pillar_broken', px, py)
-put('waystone', 100, 104, id='waystone'); put('brazier', 95, 106, lit=True); put('brazier', 105, 106, lit=True)
+put('obj_waystone', 100, 104, id='waystone'); put('brazier', 95, 106, lit=True); put('brazier', 105, 106, lit=True)
 put('ruin_wall', 88, 120); put('ruin_wall', 112, 121, True); put('bones', 93, 117); put('sarcophagus', 106, 116)
 # Vigil's Plinth: statue, colonnades, ruined monastery walls, lit braziers
-put('knight_statue', 100, 30, id='plinth_statue')
+put('knight_statue', 100, 30, id='plinth_statue'); props.append(dict(k='warden_throne', x=100 * T + 8, y=22 * T + 8, f=0, id='warden_throne'))
 for i in range(6):
     put('pillar', 86 + i * 0, 24 + i * 4) if False else None
 for j, x in enumerate([84, 116]):
@@ -93,20 +93,20 @@ for gy in range(92, 134, 5):
         if h(gx, gy) > 0.28 and free((gx + h(gx, gy, 1)) * T, gy * T, 1.5): put('grave_a' if h(gx, gy, 2) > 0.5 else 'grave_b', gx + h(gx, gy, 1) * 1.5, gy)
 for i, (bx, by) in enumerate([(150, 98), (170, 112), (152, 128)]):
     props[:] = [p for p in props if abs(p['x'] - (bx * T + 8)) > 40 or abs(p['y'] - (by * T + 8)) > 40]
-    put('brazier', bx, by, id=f'vigil_brazier_{i}', lit=False)
+    put('obj_brazier_unlit', bx, by, id=f'vigil_brazier_{i}')
 for i in range(6): put('fence', 138 + i * 3, 86, i % 2 == 1)
 put('sarcophagus', 162, 104); put('sarcophagus', 145, 120)
 # Hollow Bough: the great oak, dead trees, bones, 3 blighted root spots (objective)
 put('great_oak', 52, 48, id='great_oak')
-for i, (rx, ry) in enumerate([(45, 52), (60, 51), (53, 42)]): props.append(dict(k='marker', x=rx * T + 8, y=ry * T + 8, id=f'blighted_root_{i}'))
+for i, (rx, ry) in enumerate([(45, 52), (60, 51), (53, 42)]): props.append(dict(k='obj_root', x=rx * T + 8, y=ry * T + 8, id=f'blighted_root_{i}'))
 for i in range(14):
     a = h(i, 9) * math.tau; d = 10 + h(i, 8) * 9; tx, ty = 52 + math.cos(a) * d * 1.3, 50 + math.sin(a) * d
     if free(tx * T, ty * T, 3): put('dead_tree' if h(i, 7) > 0.4 else 'bones', tx, ty, h(i, 6) > 0.5)
 put('cart', 76, 72, True)
 # Drowned Ford: altar island objective, fences and bones on the shore
-props.append(dict(k='marker', x=44 * T + 8, y=113 * T + 8, id='ford_altar'))
-props.append(dict(k='marker', x=34 * T + 8, y=130 * T + 8, id='sunken_crown'))
-props.append(dict(k='marker', x=60 * T + 8, y=40 * T + 8, id='bell_arch'))
+props.append(dict(k='obj_altar_dark', x=44 * T + 8, y=113 * T + 8, id='ford_altar'))
+props.append(dict(k='obj_shrine_dim', x=34 * T + 8, y=130 * T + 8, id='sunken_crown'))
+props.append(dict(k='obj_bell', x=60 * T + 8, y=40 * T + 8, id='bell_arch'))
 for i in range(8):
     tx, ty = 20 + h(i, 21) * 50, 96 + h(i, 22) * 44
     if free(tx * T, ty * T, 3) and ter[int(ty), int(tx)] in (GRASS, MUD): put('dead_tree' if i % 2 else 'bones', tx, ty, i % 3 == 0)
@@ -117,11 +117,18 @@ for i in range(260):
     if ter[int(ty), int(tx)] in (GRASS, MUD) and free(tx * T, ty * T, 4):
         k = ['dead_tree', 'bones', 'grave_a', 'pillar_broken', 'dead_tree', 'grave_b'][int(h(i, 33) * 6)]
         put(k, tx, ty, h(i, 34) > 0.5)
-# edge forest (visual wall)
-for i in range(180):
-    a = i / 180; side = i % 4; s = 3 + h(i, 41) * 2
-    tx, ty = [(a * W, s), (a * W, H - s), (s, a * H), (W - s, a * H)][side]
-    put('dead_tree', tx, ty, h(i, 42) > 0.5)
+# natural borders (B13): cliffs north, ravine east, dead forest everywhere, ruined wall runs and rubble; the edge is never a void
+def edge_put(k, tx, ty, fl=False): props.append(dict(k=k, x=int(tx * T + 8), y=int(ty * T + 8), f=1 if fl else 0))
+for i in range(0, W, 7):
+    edge_put('cliff_straight' if i % 14 else 'cliff_out', i + 3, 6 + h(i, 91) * 2, h(i, 92) > 0.5)
+    edge_put(['deadwood_l', 'deadwood_m', 'deadwood_s'][i % 3], i + 1 + h(i, 93) * 4, H - 2 - h(i, 94) * 3, h(i, 95) > 0.5)
+    if i % 21 == 0: edge_put('rubble_l', i + 4, H - 7)
+for j in range(8, H - 4, 8):
+    edge_put(['deadwood_m', 'deadwood_l', 'deadwood_s'][j % 3], 2 + h(j, 96) * 3, j, h(j, 97) > 0.5)
+    edge_put('ravine_straight' if j % 24 else 'ravine_corner', W - 4, j)
+    if j % 32 == 0: edge_put('wall_run', 7, j + 3)
+for (x, y) in [(3, 3), (W - 4, 3), (3, H - 3), (W - 4, H - 3)]: edge_put('deadwood_l', x, y)
+edge_put('bridge_broken', 70, 180); edge_put('wall_end', 12, 96); edge_put('rubble_s', 14, 60)
 # ---------- dressing pass (Gemini dressing + decal sheets, 2026-12-31) ----------
 def scatter(keys, cx, cy, rx, ry, n, seed, r=2.0, terr=(GRASS, MUD, FLAG, MOSSFLAG, COBBLE), avoid=None):
     placed = 0
@@ -211,7 +218,7 @@ def bake_chunk(cx, cy):
             img[mm] = tile[v][ly, lx]
     # shading: deep water darker, void darkest, shorelines get a dark rim, dithered
     img[(tm == FLAG) | (tm == MOSSFLAG) | (tm == COBBLE)] = img[(tm == FLAG) | (tm == MOSSFLAG) | (tm == COBBLE)] * 0.8
-    img[tm == DEEP] = img[tm == DEEP] * 0.6; img[tm == VOID] = img[tm == VOID] * 0.35
+    img[tm == DEEP] = img[tm == DEEP] * 0.6; img[tm == VOID] = img[tm == VOID] * 0.55
     wet = (tm == MARSH) | (tm == DEEP)
     rim = np.zeros_like(wet)
     for d in (2, 4):
@@ -249,7 +256,7 @@ OBJ = [
   dict(id='oath_mire', name='Oath of the Mire', region='drowned_ford', at=['sunken_crown'], icon='oath', pct=12),
   dict(id='waystone', name='Waystone', region='sunken_nave', at=['waystone'], icon='waystone', pct=0),
 ]
-json.dump(dict(name='Ashen Vigil', w=W, h=H, tile=T, chunk=CH, spawn=spawn, regions=R, objectives=OBJ, props=props,
+json.dump(dict(name='Ashen Vigil', w=W, h=H, tile=T, chunk=CH, spawn=spawn, regions=R, objectives=OBJ, props=props, anims={'obj_root': dict(n=4, fps=5)},
                solid=[''.join('#' if s else ('~' if ter[y, x] == MARSH else ('=' if ter[y, x] == COBBLE else '.')) for x, s in enumerate(row)) for y, row in enumerate(solid)]),
           open(f'{OUT}/map.json', 'w'), separators=(',', ':'))
 print('props', len(props), 'chunks', n * n, 'MB', round(sum(os.path.getsize(f'{OUT}/{f}') for f in os.listdir(OUT)) / 1e6, 2))

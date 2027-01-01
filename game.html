@@ -76,6 +76,11 @@
   #dialog button[disabled]{opacity:.55} #dialog button small{float:right;color:#b8a888;font-size:11px;margin-top:2px}
   #toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:7;color:#ffe3a0;font:22px Georgia,serif;letter-spacing:3px;font-variant:small-caps;text-shadow:0 2px 6px #000,0 0 18px #ff9a3a66;opacity:0;transition:opacity .8s;pointer-events:none;text-align:center}
   #toast small{display:block;font-size:12px;letter-spacing:2px;color:#c8b48a}
+  #obj{position:fixed;left:2vw;top:calc(82vw*576/1766 + 44px);z-index:4;font:11px/1.5 Georgia,serif;color:#e8dcc0;text-shadow:0 1px 2px #000,0 0 4px #000;pointer-events:none}
+  #obj .d{color:#a8c890;opacity:.75} body.town #obj{display:none}
+  #bossbar{position:fixed;left:12vw;right:12vw;top:calc(82vw*576/1766 + 10px);z-index:4;display:none;text-align:center;pointer-events:none}
+  #bossbar b{display:block;color:#ffb89a;font:14px Georgia,serif;font-variant:small-caps;letter-spacing:2px;text-shadow:0 2px 4px #000}
+  #bossbar span{display:block;height:8px;border:1px solid #c8a24a;background:#1a0e10;box-shadow:0 0 0 1px #000} #bossbar i{display:block;height:100%;background:linear-gradient(#e85a3a,#8a1a1a)}
 </style>
 </head>
 <body>
@@ -101,6 +106,8 @@
 <button id="talk"></button>
 <div id="dialog"></div>
 <div id="toast"></div>
+<div id="obj"></div>
+<div id="bossbar"><b></b><span><i></i></span></div>
 <div id="title"><img src="ui/logo.png" alt="Ash &amp; Ember" /><p>Templar · Holy</p><button id="begin">Play</button></div>
 <script type="module" src="/src/game.ts"></script>
 </body>

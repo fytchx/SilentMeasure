@@ -1,13 +1,23 @@
 /** Game content as data. Sprite keys map to public/sprites/<key>.png (see assets.ts). */
-export interface EnemyDef { id: string; name: string; sprite: string; frames?: number; hp: number; speed: number; dmg: number; xp: number; r: number; mass: number; from: number; weight: number; /** horde director threat cost */ cost: number; /** unlit outline: elite cyan, boss crimson */ tier?: 'elite' | 'boss'; }
+export interface EnemyDef { id: string; name: string; sprite: string; frames?: number; hp: number; speed: number; dmg: number; xp: number; r: number; mass: number; from: number; weight: number; /** horde director threat cost */ cost: number; /** atlas animation set */ anim?: string; /** spawns in packs of this size */ pack?: number; /** unlit outline: elite cyan, boss crimson */ tier?: 'elite' | 'boss'; }
 
 export const ENEMIES: EnemyDef[] = [
-  { id: 'ghoul', name: 'Ghoul', sprite: 'enemies/ghoul', hp: 40, speed: 33, dmg: 8, xp: 5, r: 7, mass: 1, from: 0, weight: 10, cost: 1 },
-  { id: 'skeleton', name: 'Bonewalker', sprite: 'enemies/skeleton', hp: 30, speed: 50, dmg: 7, xp: 4, r: 7, mass: 0.8, from: 45, weight: 6, cost: 0.8 },
-  { id: 'brute', name: 'Gravebrute', sprite: 'enemies/brute', hp: 260, speed: 23, dmg: 18, xp: 20, r: 13, mass: 4, from: 100, weight: 1.5, cost: 4 },
-  // Ash Wisp: floating chaser for now; its shadow bolt (spec: 3.5 s cd, 12 dmg) comes with ranged enemies.
-  { id: 'wisp', name: 'Ash Wisp', sprite: 'enemies/wisp', hp: 55, speed: 40, dmg: 9, xp: 8, r: 6, mass: 0.6, from: 150, weight: 4, cost: 1.6 },
+  // `anim` = id in the packed enemy atlas (idle/walk/attack/hit/death). `from` = seconds into the run before it joins the pool.
+  { id: 'ghoul', name: 'Ghoul', sprite: 'enemies/ghoul', anim: 'ghoul', hp: 40, speed: 33, dmg: 8, xp: 5, r: 7, mass: 1, from: 0, weight: 10, cost: 1 },
+  { id: 'hound', name: 'Corpse Hound', sprite: 'enemies/ghoul', anim: 'corpse_hound', hp: 24, speed: 64, dmg: 6, xp: 4, r: 7, mass: 0.7, from: 30, weight: 5, cost: 0.9, pack: 4 },
+  { id: 'skeleton', name: 'Bonewalker', sprite: 'enemies/skeleton', anim: 'bonewalker', hp: 30, speed: 50, dmg: 7, xp: 4, r: 7, mass: 0.8, from: 45, weight: 6, cost: 0.8 },
+  { id: 'archer', name: 'Ashen Archer', sprite: 'enemies/skeleton', anim: 'ashen_archer', hp: 28, speed: 38, dmg: 10, xp: 6, r: 7, mass: 0.8, from: 75, weight: 3, cost: 1.4 },
+  { id: 'brute', name: 'Gravebrute', sprite: 'enemies/brute', anim: 'gravebrute', hp: 260, speed: 23, dmg: 18, xp: 20, r: 13, mass: 4, from: 100, weight: 1.5, cost: 4 },
+  { id: 'acolyte', name: 'Bell Acolyte', sprite: 'enemies/ghoul', anim: 'bell_acolyte', hp: 70, speed: 28, dmg: 8, xp: 10, r: 7, mass: 1, from: 130, weight: 1.6, cost: 2 },
+  { id: 'wisp', name: 'Ash Wisp', sprite: 'enemies/wisp', anim: 'ash_wisp', hp: 55, speed: 40, dmg: 9, xp: 8, r: 6, mass: 0.6, from: 150, weight: 4, cost: 1.6 },
+  { id: 'lurker', name: 'Mire Lurker', sprite: 'enemies/brute', anim: 'mire_lurker', hp: 340, speed: 20, dmg: 22, xp: 26, r: 13, mass: 4, from: 200, weight: 1, cost: 4.5 },
 ];
+/** Elite version of any roster enemy (cyan rune art, outline, 4x health). Rolled by the director after 3 minutes. */
+export const eliteOf = (d: EnemyDef): EnemyDef => ({ ...d, name: `Elite ${d.name}`, anim: `elite_${d.anim}`, hp: d.hp * 4, dmg: Math.round(d.dmg * 1.5), xp: d.xp * 4, r: d.r + 1, mass: d.mass * 1.6, cost: d.cost * 4, tier: 'elite', pack: 1 });
+export const BOSSES: Record<string, EnemyDef> = {
+  vael: { id: 'vael', name: 'Warden Vael', sprite: 'enemies/vael', anim: 'warden_vael', hp: 4200, speed: 26, dmg: 30, xp: 300, r: 16, mass: 30, from: 0, weight: 0, cost: 0, tier: 'boss' },
+  bellringer: { id: 'bellringer', name: 'Hollow Bellringer', sprite: 'enemies/vael', anim: 'hollow_bellringer', hp: 1400, speed: 24, dmg: 24, xp: 120, r: 13, mass: 12, from: 0, weight: 0, cost: 0, tier: 'boss' },
+};
 
 // --- pixel stand-ins (replaced by PNGs when they exist) ---
 export const GHOUL = [

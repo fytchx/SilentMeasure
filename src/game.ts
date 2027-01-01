@@ -19,8 +19,9 @@ const TOWN = MAP_ID === 'town';
 const profile = loadProfile();
 if (TOWN) document.body.classList.add('town');
 import { Minimap } from './ui/minimap';
-import { ART_SLOTS, BASE_STATS, CARDS, Card, ENEMIES, Stats, xpNeed } from './game/data';
-import { art, loadArt } from './game/assets';
+import { ART_SLOTS, BASE_STATS, BOSSES, CARDS, Card, ENEMIES, Stats, eliteOf, xpNeed } from './game/data';
+import { Objectives } from './world/objectives';
+import { art, loadArt, loadAtlas } from './game/assets';
 import { Enemy, Horde } from './game/enemies';
 
 TextureSource.defaultOptions.scaleMode = 'nearest';
@@ -52,7 +53,7 @@ function fit() {
 const SPRITES = ['body/human', 'chest/judgment', 'stances/1h_shield_melee', 'stances/1h_shield_melee_judgment'];
 const sprites = new Map<string, Texture>();
 for (const k of SPRITES) { try { sprites.set(k, await Assets.load<Texture>(`sprites/${k}.png`)); } catch { /* missing */ } }
-await loadArt(ART_SLOTS);
+await loadArt(ART_SLOTS); if (!TOWN) await loadAtlas();
 const baker = new CharacterBaker(app.renderer, sprites);
 const TEMPLAR: Character = { appearance: { hairLength: 'short', hairColor: 'brown', beard: 'none' }, stance: '1h_shield', equipment: { chest: { id: 'judgment', rarity: 'epic' }, head: null, mainHand: { id: 'sword', rarity: 'rare' }, offHand: { id: 'shield', rarity: 'rare', dye: 'gold' } } };
 
@@ -108,7 +109,8 @@ const S: Stats = { ...BASE_STATS };
 let kit: SpellDef[] = []; const cds: number[] = []; const picks = new Map<string, number>();
 let time = 0, kills = 0, lvl = 1, xp = 0, iframes = 0, atkT = 0, spawnT = 0, paused = false, over = false, pendingLevels = 0;
 const pending: { at: number; run: () => void }[] = [];
-const horde = new Horde(160, actors, e => { kills++; dropGem(e.x, e.y, Math.round(e.def.xp * (e.empowered ? 2.5 : 1))); onKill(e.x, e.y); maybeVial(e); });
+let objs: Objectives | undefined; let runGold = 0;
+const horde = new Horde(160, actors, e => { if (e.def.tier === 'boss') { objs?.bossDied(e); bossBar(); } kills++; dropGem(e.x, e.y, Math.round(e.def.xp * (e.empowered ? 2.5 : 1))); onKill(e.x, e.y); maybeVial(e); });
 const caster = { x: 0, y: 0, facing: 1 };
 // Vengeful Aegis: catching the returning shield shaves time off Verdict.
 const ctx: Ctx = { fx, targets: horde.list, caster, actors, setShield: (inHand: boolean) => {
@@ -202,6 +204,7 @@ const $ = (id: string) => document.getElementById(id)!;
 function hud() {
   $('hpf').style.width = `${(Math.max(0, S.hp) / S.maxHp) * 100}%`; $('hpt').textContent = `${Math.max(0, Math.ceil(S.hp))} / ${S.maxHp}`;
   $('xpf').style.width = `${(xp / xpNeed(lvl)) * 100}%`; $('lvl').textContent = `${lvl}`;
+  objUI();
   const m = Math.floor(time / 60), s = Math.floor(time % 60); $('time').lastElementChild!.textContent = `${m}:${String(s).padStart(2, '0')}`; $('kills').lastElementChild!.textContent = `${kills}`;
 }
 function offerCards() {
@@ -223,7 +226,7 @@ function gameOver() {
   box.innerHTML = `<h2>You fell</h2><p>Survived ${m}:${String(s).padStart(2, '0')} · ${kills} kills · Level ${lvl}</p>`;
   profile.runs++; profile.kills += kills; profile.best = Math.max(profile.best, Math.floor(time)); saveProfile(profile);
   const home = document.createElement('button'); home.innerHTML = '<b>Return to Emberhold</b><span>The Chronolith pulls you home</span>'; home.onclick = () => goTo('town'); box.appendChild(home);
-  const b = document.createElement('button'); b.innerHTML = '<b>Try again</b><span>Re-enter this timeline</span>'; b.onclick = () => { box.style.display = 'none'; reset(); }; box.appendChild(b);
+  const b = document.createElement('button'); b.innerHTML = '<b>Try again</b><span>Re-enter this timeline</span>'; b.onclick = () => goTo(MAP_ID); box.appendChild(b);
 }
 function reset() {
   horde.clear(); for (const g of gems) { g.on = false; g.s.visible = false; }
@@ -245,14 +248,15 @@ function spawnTick(dt: number) {
   const vw = rt.width, vh = rt.height; let onScreen = 0;
   for (const e of horde.list) if (e.on && Math.abs(e.x - hero.x) < vw / 2 && Math.abs(e.y - hero.y) < vh / 2) onScreen++;
   if (onScreen < 8 && surge <= 0 && time > 3) surge = 3;
-  surge -= dt; budget += dt * rate * (surge > 0 ? 2 : 1);
+  surge -= dt; budget += dt * rate * (surge > 0 ? 2 : 1) * (objs?.surge ? 2.2 : 1);
   const pool = ENEMIES.filter(e => time >= e.from), tot = pool.reduce((a, e) => a + e.weight, 0);
   for (let guard = 0; guard < 6; guard++) {
-    let r = Math.random() * tot; const def = pool.find(e => (r -= e.weight) < 0) ?? pool[0];
+    let r = Math.random() * tot; let def = pool.find(e => (r -= e.weight) < 0) ?? pool[0];
+    if (time > 180 && Math.random() < 0.04 && horde.list.filter(e => e.on && e.def.tier === 'elite').length < 3) def = eliteOf(def);
     if (budget < def.cost) break;
     budget -= def.cost;
     if (horde.count >= 75) { overflow += def.cost; continue; }
-    const n = def.id === 'ghoul' && Math.random() < 0.3 ? 3 : 1; // small packs
+    const n = def.pack ?? (def.id === 'ghoul' && Math.random() < 0.3 ? 3 : 1); // small packs; hounds run in fours
     const a = Math.random() * Math.PI * 2, R = Math.hypot(vw, vh) / 2 + 16;
     for (let k = 0; k < n; k++) {
       const x = hero.x + Math.cos(a) * R + (Math.random() - 0.5) * 20, y = hero.y + Math.sin(a) * R * 0.9 + (Math.random() - 0.5) * 20;
@@ -261,6 +265,65 @@ function spawnTick(dt: number) {
       if (e && overflow >= 4 && empCount() < 4) { overflow -= 4; e.empowered = true; e.max = e.hp = Math.round(e.hp * 1.6); e.body.tint = 0xffc890; }
     }
   }
+}
+
+// ---- enemy abilities: archers shoot, acolytes ring haste, bosses fight (spec Map 1) ----
+const tele = new Graphics(); world.addChildAt(tele, 1);
+type Tel = { x: number; y: number; r: number; t: number; dur: number; kind: 'circle' | 'beam'; x2?: number; y2?: number; dmg: number; hit?: boolean };
+const tels: Tel[] = []; const arrows: { g: Graphics; x: number; y: number; vx: number; vy: number; t: number; dmg: number; on: boolean }[] = [];
+for (let i = 0; i < 24; i++) { const g = new Graphics().moveTo(-4, 0).lineTo(3, 0).stroke({ color: 0xd8c8a0, width: 1 }).rect(3, -1, 2, 2).fill(0xe8e0c8); g.visible = false; actors.addChild(g); arrows.push({ g, x: 0, y: 0, vx: 0, vy: 0, t: 0, dmg: 0, on: false }); }
+function hurt(d: number, x = hero.x) { if (over) return; S.hp -= d; calmT = 0; fx.number(hero.x, hero.y - 50, d, 0xff4a3a); fx.kick(Math.min(4, 1 + d / 15), 0); hero.tint = 0xff8080; if (S.hp <= 0) { hero.alpha = 0.4; gameOver(); } void x; }
+const segDist = (px: number, py: number, ax: number, ay: number, bx: number, by: number) => { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l)); return Math.hypot(px - ax - dx * t, py - ay - dy * t); };
+function abilities(dt: number) {
+  for (const e of horde.list) {
+    if (!e.on) continue; const d = Math.hypot(hero.x - e.x, hero.y - e.y), id = e.def.id; e.aT -= dt;
+    if (id === 'archer' && e.aT <= 0 && d < 150) { e.aT = 2.6 + Math.random(); e.play('attack', 0.6); e.hold = 0.6; e.body.scale.x = e.white.scale.x = hero.x < e.x ? -1 : 1;
+      pending.push({ at: 0.35, run: () => { if (!e.on) return; const a = arrows.find(a => !a.on); if (!a) return; const dx = hero.x - e.x, dy = hero.y - 12 - (e.y - 18), m = Math.hypot(dx, dy) || 1;
+        Object.assign(a, { x: e.x, y: e.y - 18, vx: (dx / m) * 170, vy: (dy / m) * 170, t: 1.3, dmg: Math.round(e.def.dmg * (1 + time / 600)), on: true }); a.g.visible = true; a.g.rotation = Math.atan2(dy, dx); } }); }
+    if (id === 'acolyte' && e.aT <= 0 && d < 180) { e.aT = 5; e.play('attack', 0.6); e.hold = 0.6; fx.ring(e.x, e.y - 8, 4, 70, 0.5, 0xd8a84a, 2);
+      for (const o of horde.list) if (o.on && o !== e && Math.hypot(o.x - e.x, o.y - e.y) < 70) o.buffT = 3; }
+    if (id === 'vael') vaelAI(e, d); else if (id === 'bellringer') bellAI(e, d);
+  }
+  for (const a of arrows) { if (!a.on) continue; a.t -= dt; a.x += a.vx * dt; a.y += a.vy * dt; a.g.position.set(Math.round(a.x), Math.round(a.y)); a.g.zIndex = a.y + 18;
+    if (Math.hypot(a.x - hero.x, a.y - (hero.y - 12)) < 8 && iframes <= 0) { hurt(a.dmg); iframes = 0.3; a.t = 0; }
+    if (a.t <= 0 || tileSolid(a.x, a.y + 18)) { a.on = false; a.g.visible = false; } }
+  tele.clear();
+  for (let i = tels.length - 1; i >= 0; i--) { const t = tels[i]; t.t += dt; const f = Math.min(1, t.t / t.dur);
+    if (t.kind === 'circle') { tele.ellipse(t.x, t.y, t.r, t.r * 0.55).fill({ color: 0xff3a2a, alpha: 0.12 + f * 0.12 }).ellipse(t.x, t.y, t.r * f, t.r * f * 0.55).stroke({ color: 0xff6a3a, width: 1, alpha: 0.9 }); }
+    else { const w = f < 1 ? 1 + f * 3 : 10; tele.moveTo(t.x, t.y).lineTo(t.x2!, t.y2!).stroke({ color: f < 1 ? 0xff6a3a : 0x9ae8ff, width: w, alpha: f < 1 ? 0.5 : 0.9 }); }
+    if (f >= 1 && !t.hit) { t.hit = true;
+      if (t.kind === 'circle') { fx.ring(t.x, t.y, 4, t.r, 0.35, 0xff8a4a, 3); fx.burst(t.x, t.y - 4, 16, 90, { ramp: [0xfff0c0, 0xff9a3c, 0x7a2a14], add: true, life: 0.5, size: 2, size1: 1 }); fx.kick(3, 0);
+        if (Math.hypot(hero.x - t.x, (hero.y - t.y) * 1.6) < t.r) hurt(t.dmg); }
+      else { fx.kick(2, 0); if (segDist(hero.x, hero.y - 10, t.x, t.y, t.x2!, t.y2!) < 12) hurt(t.dmg); } }
+    if (t.t > t.dur + (t.kind === 'beam' ? 0.3 : 0.05)) tels.splice(i, 1); }
+}
+function vaelAI(e: Enemy, d: number) {
+  if (e.hold > 0) return; e.body.scale.x = e.white.scale.x = hero.x < e.x ? -1 : 1;
+  if (e.phase === 1 && e.hp < e.max * 0.5) { e.phase = 2; e.play('phase2', 1.4); e.hold = 1.4; e.body.tint = 0xd8e8ff; toast("Vael's oath breaks", 'He fights without mercy'); fx.ring(e.x, e.y - 30, 6, 90, 0.6, 0x9ae8ff, 3); return; }
+  if (e.aT > 0) return; const p2 = e.phase === 2; e.aT = p2 ? 2.1 : 3.1;
+  if (d < 56) { e.play('sweep', 0.8); e.hold = 0.8; pending.push({ at: 0.45, run: () => { fx.ring(e.x + e.body.scale.x * 20, e.y - 10, 6, 44, 0.3, 0xe8e0d0, 2); if (e.on && Math.hypot(hero.x - e.x, hero.y - e.y) < 56) hurt(p2 ? 38 : 30); } }); }
+  else if (Math.random() < 0.5) { e.play('slam', 0.9); e.hold = 0.9; tels.push({ x: hero.x, y: hero.y, r: p2 ? 42 : 34, t: 0, dur: 0.9, kind: 'circle', dmg: p2 ? 55 : 45 });
+    if (p2) tels.push({ x: hero.x + (Math.random() - 0.5) * 90, y: hero.y + (Math.random() - 0.5) * 60, r: 30, t: 0, dur: 1.1, kind: 'circle', dmg: 40 }); }
+  else { e.play('beam', 1.0); e.hold = 1.0; const a = Math.atan2(hero.y - (e.y - 24), hero.x - e.x); tels.push({ x: e.x, y: e.y - 24, x2: e.x + Math.cos(a) * 230, y2: e.y - 24 + Math.sin(a) * 230, r: 0, t: 0, dur: 0.6, kind: 'beam', dmg: p2 ? 42 : 34 }); }
+}
+function bellAI(e: Enemy, d: number) {
+  if (e.hold > 0 || e.aT > 0) return; e.aT = 3.4; e.body.scale.x = e.white.scale.x = hero.x < e.x ? -1 : 1;
+  if (d < 70) { e.play('attack', 0.8); e.hold = 0.8; tels.push({ x: e.x, y: e.y, r: 52, t: 0, dur: 0.8, kind: 'circle', dmg: 28 }); }
+  else { e.play('summon', 0.7); e.hold = 0.7; fx.ring(e.x, e.y - 20, 4, 60, 0.5, 0xd8a84a, 2); pending.push({ at: 0.6, run: () => { for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; horde.spawn(ENEMIES[0], e.x + Math.cos(a) * 34, e.y + Math.sin(a) * 22, 1 + time / 200); } } }); }
+}
+function bossBar() {
+  const b = horde.list.find(e => e.on && e.def.tier === 'boss'), el = document.getElementById('bossbar'); if (!el) return;
+  if (!b) { el.style.display = 'none'; return; } el.style.display = 'block'; el.querySelector('b')!.textContent = b.def.name; (el.querySelector('i') as HTMLElement).style.width = `${(Math.max(0, b.hp) / b.max) * 100}%`;
+}
+function objUI() {
+  bossBar(); const el = document.getElementById('obj'); if (!el || !objs) return;
+  el.innerHTML = objs.lines().map(l => `<div class="${l.done ? 'd' : ''}">${l.done ? '✓' : '•'} ${l.t}</div>`).join('');
+}
+function victory() {
+  over = true; const box = $('cards'); box.style.display = 'flex'; const m = Math.floor(time / 60), s2 = Math.floor(time % 60);
+  profile.runs++; profile.kills += kills; profile.best = Math.max(profile.best, Math.floor(time)); profile.gold += runGold; profile.quests.vigil = 'done'; saveProfile(profile);
+  box.innerHTML = `<h2>The Vigil Is Rekindled</h2><p>Warden Vael has fallen · ${m}:${String(s2).padStart(2, '0')} · ${kills} kills · Level ${lvl} · ${runGold} gold</p>`;
+  const home = document.createElement('button'); home.innerHTML = '<b>Return to Emberhold</b><span>Vesper will want to hear of this</span>'; home.onclick = () => goTo('town'); box.appendChild(home);
 }
 
 // ---- movement speed (spec 10.1) ----
@@ -298,7 +361,7 @@ function step() {
   syncCaster(); stepSpells(dt); if (!TOWN) spawnTick(dt);
   if (TOWN) talkTarget(npcs.step(dt, time, hero.x, hero.y, blocked));
   stepFlames(fx, map.flames, camX, camY, rt.width, rt.height); minimap.reveal(hero.x, hero.y);
-  horde.step(dt, hero.x, hero.y, blocked);
+  horde.step(dt, hero.x, hero.y, blocked); if (!TOWN) { abilities(dt); objs?.step(dt); }
   if (!TOWN && (atkT -= dt) <= 0) atkT = autoAttack() ? S.atkEvery : 0.1;
   // contact damage
   // Every enemy in reach swings on its own cooldown, and hits grow with time: standing in a crowd kills you.
@@ -306,8 +369,8 @@ function step() {
   for (const e of horde.list) {
     if (!e.on) continue; e.atkCd -= dt;
     if (iframes > 0) break;
-    if (e.atkCd > 0 || Math.abs(e.x - hero.x) > e.def.r + 5 || Math.abs(e.y - hero.y) > 7) continue;
-    e.atkCd = 1.2; iframes = Math.max(0.35, 0.8 - (time / 60) * 0.05); const d = Math.round(e.def.dmg * dmgMul * (e.empowered ? 1.4 : 1)); S.hp -= d; took += d; calmT = 0;
+    if (e.def.tier === 'boss' || e.def.id === 'archer' || e.atkCd > 0 || Math.abs(e.x - hero.x) > e.def.r + 5 || Math.abs(e.y - hero.y) > 7) continue;
+    e.atkCd = 1.2; e.play('attack', 0.45); iframes = Math.max(0.35, 0.8 - (time / 60) * 0.05); const d = Math.round(e.def.dmg * dmgMul * (e.empowered ? 1.4 : 1)); S.hp -= d; took += d; calmT = 0;
   }
   if (took > 0) { fx.number(hero.x, hero.y - 50, took, 0xff4a3a); fx.kick(Math.min(3, 1 + took / 20), 0); hero.tint = 0xff8080; if (S.hp <= 0) { hero.alpha = 0.4; gameOver(); } }
   if (false) for (const e of horde.list) if (e.on && Math.abs(e.x - hero.x) < e.def.r + 4 && Math.abs(e.y - hero.y) < 5) {
@@ -365,7 +428,7 @@ reset(); paused = true;
   $('s-num').onclick = () => { fx.opts.numbers = !fx.opts.numbers; lab('s-num', fx.opts.numbers); };
   $('s-shake').onclick = () => { fx.opts.shake = !fx.opts.shake; lab('s-shake', fx.opts.shake); };
   $('s-grade').onclick = () => { const on = !view.filters?.length; view.filters = on ? [grade.filter] : []; lab('s-grade', on); };
-  $('s-restart').onclick = () => { box.style.display = 'none'; reset(); paused = false; };
+  $('s-restart').onclick = () => goTo(MAP_ID);
   $('s-town').onclick = () => goTo('town');
   if (TOWN) { ($('s-restart') as HTMLElement).style.display = 'none'; ($('s-town') as HTMLElement).style.display = 'none'; }
 }
@@ -412,7 +475,15 @@ const pipTex = await Assets.load<Texture>('ui/pip.png'); pipTex.source.scaleMode
 const POI_SPRITES = map.def.objectives.flatMap(o => o.at.map(id => { const p = map.byId.get(id)!; const s = map.spriteById.get(id); return { obj: o.id, s, x: p.x, top: s ? s.y - s.height : p.y - 10 }; }));
 const pips = POI_SPRITES.map(() => { const s = new Sprite(pipTex); s.anchor.set(0.5, 1); const k = 12 / Math.max(1, pipTex.height); s.scale.set(k); s.tint = 0xffe0a0; pipLayer.addChild(s); return s; });
 const POIS = TOWN ? [] : map.def.objectives.map(o => map.byId.get(o.at[0])).filter(Boolean).map(p => ({ x: p!.x, y: p!.y }));
-(window as any).__game = { get zoom() { return camZ; }, S, hero, torches: map.flames, map, get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; } };
+if (!TOWN) {
+  objs = new Objectives({ hero, fx, light, map, actors, overlay: pipLayer,
+    spawnAdds: (x, y, n) => { for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2; horde.spawn(ENEMIES[0], x + Math.cos(a) * 30, y + Math.sin(a) * 20, 1 + time / 200); } },
+    spawnBoss: (k, x, y) => { const e = horde.spawn(BOSSES[k], x, y, 1 + time / 900); if (e) { e.hold = 1.5; e.aT = 2.5; fx.ring(x, y - 20, 8, 80, 0.7, 0xff5a3a, 3); fx.kick(4, 0); } bossBar(); return e; },
+    reward: (x, y, n) => { for (let i = 0; i < n * 5; i++) dropGem(x + (Math.random() - 0.5) * 40, y + (Math.random() - 0.5) * 24, 8 * n); const g = n * 15; runGold += g; fx.number(x, y - 30, g, 0xffd060, true); heal(S.maxHp * 0.15 * n); },
+    toast: (t, s2) => toast(t, s2), complete: id => minimap.done.add(id), victory });
+  await objs.init();
+}
+(window as any).__game = { get objs() { return objs; }, BOSSES, get over() { return over; }, get zoom() { return camZ; }, S, hero, torches: map.flames, map, get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; } };
 app.ticker.add(t => {
   acc += t.deltaMS; if (acc > 250) acc = 250; while (acc >= STEP) { step(); acc -= STEP; }
   // Render between the last two sim steps, so 90/120 Hz screens and uneven frames stay smooth.
