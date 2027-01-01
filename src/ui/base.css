@@ -1,0 +1,119 @@
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-void);
+  color: var(--text-bone);
+  font-family: var(--font-ui);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+#app {
+  position: relative;
+  width: 100vw;
+  height: 100dvh;
+  margin: 0 auto;
+  overflow: hidden;
+  background: var(--bg-void);
+  touch-action: none;
+}
+
+/* Desktop testing: centered 9:16 portrait frame */
+@media (min-aspect-ratio: 10/16) and (hover: hover) {
+  #app {
+    width: min(100vw, calc(100dvh * 9 / 16));
+    max-width: 450px;
+    height: 100dvh;
+  }
+}
+
+#game-root {
+  position: absolute;
+  inset: 0;
+}
+
+#game-root canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+#ui-dom-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+  padding:
+    env(safe-area-inset-top, 0px)
+    env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+}
+
+#ui-dom-layer > * {
+  pointer-events: auto;
+}
+
+/* T-01 boot verification card */
+.boot-card {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + var(--space-lg));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(300px, calc(100% - 2 * var(--space-lg)));
+  padding: var(--space-md) var(--space-lg);
+  background: var(--surface-obsidian);
+  border: 1px solid var(--border-gold);
+  border-radius: var(--radius-md);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-bone);
+  pointer-events: none;
+}
+
+.boot-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: 0.12em;
+  text-align: center;
+  color: var(--accent-holy);
+  margin-bottom: var(--space-sm);
+  padding-bottom: var(--space-sm);
+  border-bottom: 1px solid var(--border-slate);
+}
+
+.boot-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-xs) 0;
+  font-weight: 600;
+}
+
+.boot-label {
+  color: var(--text-ash);
+  font-weight: 400;
+}
+
+.boot-badge {
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--border-slate);
+  border-radius: var(--radius-sm);
+  background: var(--surface-iron);
+}
+
+.ok { color: var(--accent-holy); }
+.boot-badge.ok { border-color: var(--border-gold); }
+.fail { color: var(--danger-crimson); }

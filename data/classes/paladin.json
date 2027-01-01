@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "id": "paladin",
+  "name": "Paladin",
+  "specs": ["paladin_templar"]
+}

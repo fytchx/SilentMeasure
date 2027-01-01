@@ -1,25 +1,9 @@
-# Silent Measure
+# Ash & Ember — V1
 
-Solo-dev mobile ARPG in an Emberhilt-style pixel look with WoW-style gear.
-Stack: Vite + TypeScript + PixiJS (WebGL). React-free game loop.
+Clean-slate V1 per the Ash & Ember Master Constitution (v1.0). Previous prototype is archived on the `legacy-v0` branch.
 
-## Step 1: character layer system (placeholder art)
-- `src/character/rules.ts` — Zane's rules: chest = everything below the neck; helm/hood replace the head; crown sits on the head; hair short/long + color; beard none/short/long.
-- `src/character/anims.ts` — the shared 28-frame set (idle 4, run 6, melee 5, cast 5, hit 2, death 6) and per-frame weapon hand anchors.
-- `src/character/baker.ts` — merges all layers into one texture per frame; re-bakes only when the look changes.
-- `src/character/placeholder.ts` — programmer art. Real Gemini sprites replace this, one layer at a time.
-- Stress test button: 200 baked heroes on screen with an fps counter.
+- `npm run dev` — local dev server
+- `npm run build` — typecheck + build to `dist/` (data copied to `dist/data`)
+- Every push to `main` deploys `dist/` to GitHub Pages.
 
-## Run on your phone (Termux)
-```
-npm install
-npm run dev
-```
-Then open http://localhost:5173 in your phone browser.
-
-## Tests
-```
-npm test
-```
-
-See `docs/character-gear-visuals.md` for the visual spec.
+Engine code lives in `/src`, content in `/data` (DEC-022).

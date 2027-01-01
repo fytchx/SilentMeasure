@@ -1,0 +1,24 @@
+:root {
+  --bg-void: #0B0C10;
+  --surface-obsidian: #14161D;
+  --surface-iron: #1E222D;
+  --border-slate: #2E3445;
+  --border-gold: #B89146;
+  --accent-ember: #E85D24;
+  --accent-holy: #F5C451;
+  --danger-crimson: #D92B3A;
+  --temporal-cyan: #38B6C8;
+  --epic-amethyst: #9B51E0;
+  --text-bone: #ECE7DC;
+  --text-ash: #8E95A5;
+
+  --font-display: 'Cinzel', Georgia, serif;
+  --font-ui: 'Inter', system-ui, -apple-system, sans-serif;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+}
