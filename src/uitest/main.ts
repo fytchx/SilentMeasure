@@ -19,26 +19,26 @@ const STATUS = ['judged', 'crushed', 'illuminated', 'burning', 'chilled', 'slowe
 const HEARTH = ['Flask charges', 'Flask cooldown', 'Flask potency', 'Move speed', 'Luck', 'Max health', 'Armor', 'Might', 'Haste', 'Pickup radius', 'Wisdom', 'Greed', 'Rerolls', 'Banish', 'Skip', 'Revival', 'Starting card'];
 const HEARTH_TXT = ['+1 flask charge', '-2 s flask refill', '+10% flask healing', '+3% move speed', '+5% luck', '+20 max health', '+2 armor', '+5% damage', '+4% haste', '+10% pickup radius', '+5% experience', '+8% gold', '+1 reroll per run', '+1 banish per run', '+1 skip per run', 'Revive once per run', 'Start with a card'];
 
-// ---------- pixel text (Pixelify Sans 8, Micro 5 10; thresholded so it stays crisp) ----------
+// ---------- pixel text: true-grid bitmap fonts (Micro 5 = M, Pixelify Sans on its 90-unit grid = N), built by tools from the TTFs ----------
 type F = 'N' | 'M';
-const FONT: Record<F, string> = { N: '8px PixelifySans', M: '10px Micro5' };
 const TXT = '#f6e8c4', DIM = '#b0a692', INK = '#0a0c10', GREEN = '#96dc8c';
-const scratch = document.createElement('canvas'); scratch.width = 256; scratch.height = 24;
-const sx = scratch.getContext('2d', { willReadFrequently: true })!;
-function tw(f: F, t: string) { sx.font = FONT[f]; return Math.round(sx.measureText(t).width); }
-function glyphs(t: string, f: F, col: string) {
-  sx.clearRect(0, 0, 256, 24); sx.font = FONT[f]; sx.textBaseline = 'alphabetic'; sx.fillStyle = col;
-  sx.fillText(t, 1, 14);
-  const d = sx.getImageData(0, 0, 256, 24); const p = d.data;
-  for (let i = 3; i < p.length; i += 4) p[i] = p[i] > 110 ? 255 : 0;
-  sx.putImageData(d, 0, 0);
+type BM = { asc: number; desc: number; cap: number; capTop: number; h: number; g: Record<string, { a: number; r: string[] }> };
+let BMF: Record<F, BM>;
+const gcache = new Map<string, HTMLCanvasElement>();
+function glyph(f: F, c: string, col: string) {
+  const k = f + c + col; let cv2 = gcache.get(k); if (cv2) return cv2;
+  const g = BMF[f].g[c] ?? BMF[f].g['?']; cv2 = document.createElement('canvas'); cv2.width = g.r[0]?.length || 1; cv2.height = BMF[f].h;
+  const x2 = cv2.getContext('2d')!; x2.fillStyle = col;
+  g.r.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === '1') x2.fillRect(i, j, 1, 1); });
+  gcache.set(k, cv2); return cv2;
 }
-const ASC: Record<F, number> = { N: 6, M: 5 }; // cap height above baseline, measured after fonts load
-function measureAsc() { for (const f of ['N', 'M'] as F[]) { sx.font = FONT[f]; ASC[f] = Math.round(sx.measureText('Hg').actualBoundingBoxAscent); } }
+function tw(f: F, t: string) { let w = 0; for (const c of t) w += (BMF[f].g[c] ?? BMF[f].g['?']).a; return w; }
+function run(x: number, y: number, t: string, f: F, col: string) { for (const c of t) { ctx.drawImage(glyph(f, c, col), x - 1, y); x += (BMF[f].g[c] ?? BMF[f].g['?']).a; } }
+/** y is the top of the capitals. */
 function text(x: number, y: number, t: string, f: F, col = TXT, outline = true) {
-  x = Math.round(x); y = Math.round(y);
-  if (outline) { glyphs(t, f, INK); for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) ctx.drawImage(scratch, x - 1 + ox, y - (14 - ASC[f]) + oy); }
-  glyphs(t, f, col); ctx.drawImage(scratch, x - 1, y - (14 - ASC[f]));
+  x = Math.round(x); y = Math.round(y) - BMF[f].capTop;
+  if (outline) for (const [ox, oy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 1]]) run(x + ox, y + oy, t, f, INK);
+  run(x, y, t, f, col);
 }
 const ctext = (cx: number, y: number, t: string, f: F, col = TXT, o = true) => text(cx - tw(f, t) / 2, y, t, f, col, o);
 function fit(f: F, t: string, w: number) { if (tw(f, t) <= w) return t; while (t && tw(f, t + '...') > w) t = t.slice(0, -1); return t.trimEnd() + '...'; }
@@ -148,13 +148,13 @@ function drawHUD(dim = false) {
   world();
   // run strip, banner, portrait ring, level badge
   img('hud_H', 0, 39);
-  const pc = '#3b4150'; rect(50, 40, 5, 9, pc); rect(87, 40, 9, 9, pc);
-  hourglassIcon(50, 40); text(58, 41, V.time, 'N'); skullIcon(88, 41); text(98, 41, V.kills, 'N');
+    rect(50, 40, 5, 9, '#404c58'); rect(87, 40, 9, 9, '#404c58');
+  hourglassIcon(50, 40); text(58, 42, V.time, 'M'); const kx = Math.max(88, 58 + tw('M', V.time) + 6); skullIcon(kx, 41); text(kx + 10, 42, V.kills, 'M');
   img('hud_A', 0, 0);
   ring(23, 23, 0, 15, '#403a38'); circleImg('portrait_templar', 23, 23, 15);
   img('hud_B', 0, 0); ring(23, 23, 16.6, 19.4, '#4a92ff', V.xp / 100, true);
-  img('hud_C', 32, 31); ctext(39, 35, String(V.lvl), 'N');
-  const nm = V.name.slice(0, 12); const nw = Math.max(tw('N', nm) + 12, 24); stretch('hud_D', 6, 44, 3, nw); text(50, 6, nm, 'N');
+  img('hud_C', 32, 31); ctext(39.5, 36, String(V.lvl), 'M');
+  const nm = V.name.slice(0, 12); const nw = Math.max(tw('M', nm) + 12, 24); stretch('hud_D', 6, 44, 3, nw); text(50, 7, nm, 'M');
   img('hud_E', 46, 16); text(51, 18, V.spec, 'M'); text(53 + tw('M', V.spec + ' '), 18, V.cls, 'M', DIM);
   img('hud_F', 42, 27); const mx = 1800, hp = Math.round(mx * V.hp / 100);
   rect(45, 29, 86 * V.hp / 100, 7, '#aa2422'); rect(45, 29, 86 * V.hp / 100, 1, '#e45848');
@@ -327,10 +327,10 @@ function act(id: string) {
 
 // ---------- test-values panel ----------
 const SCR: [Scr, string][] = [['title', 'Title'], ['loading', 'Loading'], ['hud', 'In-game HUD'], ['levelup', 'Level up'], ['hearth', 'The Hearth'], ['settings', 'Settings'], ['icons', 'Icons']];
+const panel = document.getElementById('panel')!;
 const sel = document.getElementById('scr') as HTMLSelectElement;
 SCR.forEach(([v, l]) => { const o = document.createElement('option'); o.value = v; o.textContent = l; sel.appendChild(o); });
-sel.onchange = () => setScr(sel.value as Scr);
-const panel = document.getElementById('panel')!;
+sel.onchange = () => { setScr(sel.value as Scr); panel.style.display = 'none'; };
 document.getElementById('tv')!.onclick = () => { panel.style.display = panel.style.display === 'block' ? 'none' : 'block'; };
 function field(label: string, html: string, bind: (el: HTMLInputElement | HTMLSelectElement) => void) {
   const l = document.createElement('label'); l.innerHTML = `<span>${label}</span>${html}`; panel.appendChild(l); bind(l.querySelector('input,select') as HTMLInputElement);
@@ -364,8 +364,7 @@ function frame(now: number) {
     ...CARDS.map(c => load('card_' + c.id, `./ui/card_${c.id}.png`)), load('portrait_templar', './ui/portrait_templar.png'), load('logo', './ui/logo.png'),
     load('hero', './sprites/stances/1h_shield_melee_judgment.png'), load('ghoul', './sprites/enemies/ghoul.png'),
     ...[3, 4].flatMap(i => [3, 4, 5].map(j => load(`g_${i}_${j}`, `./maps/vigil/g_${i}_${j}.png`))),
-    new FontFace('PixelifySans', 'url(./fonts/PixelifySans.ttf)').load().then(f => { (document.fonts as any).add(f); }),
-    new FontFace('Micro5', 'url(./fonts/Micro5.ttf)').load().then(f => { (document.fonts as any).add(f); }),
+    fetch('./fonts/bm.json').then(r => r.json()).then(j => { BMF = j; }),
   ]);
-  measureAsc(); setScr('title'); requestAnimationFrame(frame);
+  setScr('title'); requestAnimationFrame(frame);
 })();
