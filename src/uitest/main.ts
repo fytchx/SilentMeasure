@@ -57,13 +57,21 @@ function stretch(k: string, cap: number, x: number, y: number, w: number) {
   ctx.drawImage(i, Math.floor(i.width / 2), 0, 1, h, x + cap, y, w - 2 * cap, h);
   ctx.drawImage(i, i.width - cap, 0, cap, h, x + w - cap, y, cap, h);
 }
-function nine(k: string, b: number, x: number, y: number, w: number, h: number) {
-  const i = IMG[k]; if (!i) return; const iw = i.width, ih = i.height;
-  const s = (sx0: number, sy0: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) => ctx.drawImage(i, sx0, sy0, sw, sh, x + dx, y + dy, dw, dh);
-  s(0, 0, b, b, 0, 0, b, b); s(iw - b, 0, b, b, w - b, 0, b, b); s(0, ih - b, b, b, 0, h - b, b, b); s(iw - b, ih - b, b, b, w - b, h - b, b, b);
-  s(b, 0, iw - 2 * b, b, b, 0, w - 2 * b, b); s(b, ih - b, iw - 2 * b, b, b, h - b, w - 2 * b, b);
-  s(0, b, b, ih - 2 * b, 0, b, b, h - 2 * b); s(iw - b, b, b, ih - 2 * b, w - b, b, b, h - 2 * b);
-  s(b, b, iw - 2 * b, ih - 2 * b, b, b, w - 2 * b, h - 2 * b);
+function nine(k: string, b: number, x: number, y: number, w: number, h: number, m = 0) {
+  // Corners as painted; edges and centre are tiled (never scaled) so the stone texture keeps its pixel size.
+  const i = IMG[k]; if (!i) return; const iw = i.width, ih = i.height; x = Math.round(x); y = Math.round(y);
+  const tile = (sx0: number, sy0: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) => {
+    for (let ty = 0; ty < dh; ty += sh) for (let tx = 0; tx < dw; tx += sw) {
+      const cw = Math.min(sw, dw - tx), ch = Math.min(sh, dh - ty); ctx.drawImage(i, sx0, sy0, cw, ch, x + dx + tx, y + dy + ty, cw, ch);
+    }
+  };
+  // m trims the source so the tile repeats only the calm middle of the plate (no seams from the painted inner bevel).
+  const cw = iw - 2 * b - 2 * m, chh = ih - 2 * b - 2 * m;
+  tile(b + m, b + m, cw, chh, b, b, w - 2 * b, h - 2 * b);
+  tile(b + m, 0, cw, b, b, 0, w - 2 * b, b); tile(b + m, ih - b, cw, b, b, h - b, w - 2 * b, b);
+  tile(0, b + m, b, chh, 0, b, b, h - 2 * b); tile(iw - b, b + m, b, chh, w - b, b, b, h - 2 * b);
+  ctx.drawImage(i, 0, 0, b, b, x, y, b, b); ctx.drawImage(i, iw - b, 0, b, b, x + w - b, y, b, b);
+  ctx.drawImage(i, 0, ih - b, b, b, x, y + h - b, b, b); ctx.drawImage(i, iw - b, ih - b, b, b, x + w - b, y + h - b, b, b);
 }
 function ring(cx: number, cy: number, r0: number, r1: number, col: string, frac = 1, onlyDark = false) {
   const x0 = Math.floor(cx - r1 - 1), y0 = Math.floor(cy - r1 - 1), n = Math.ceil(2 * r1 + 3);
@@ -113,13 +121,18 @@ function setScr(s: Scr) { scr = s; (document.getElementById('scr') as HTMLSelect
 
 // ---------- screens ----------
 let t = 0;
+let showLogo = false;
+// The logo is painted art, not pixel art: it sits over the canvas at the phone's full resolution instead of being squashed into art pixels.
+const logoEl = document.createElement('img'); logoEl.src = './ui/logo.png';
+Object.assign(logoEl.style, { position: 'fixed', left: '50%', transform: 'translateX(-50%)', top: '0', pointerEvents: 'none', zIndex: '1', display: 'none' });
+document.body.appendChild(logoEl);
 function drawTitle() {
   rect(0, 0, W, H, '#0a0c12');
   const y0 = Math.max(0, H - 446);
   img('title_back', 0, y0); img('title_gate', 0, y0);
   ctx.globalAlpha = 0.85 + 0.15 * Math.sin(t * 2); img('title_vortex', 0, y0); ctx.globalAlpha = 1;
   img('title_front', 0, y0);
-  const logo = IMG.logo; if (logo) { ctx.imageSmoothingEnabled = true; const lw = 150, lh = lw * logo.height / logo.width; ctx.drawImage(logo, (W - lw) / 2, 14, lw, lh); ctx.imageSmoothingEnabled = false; }
+  showLogo = scr === 'title';
   const by = H - 119;
   const btn = (k: string, w: number, y: number, label: string, f: F, id: string) => {
     if (st.press === id) ctx.filter = 'brightness(0.75)'; img(k, (W - w) / 2, y); ctx.filter = 'none';
@@ -238,7 +251,7 @@ function drawLevelup() {
 function drawHearth() {
   rect(0, 0, W, H, '#0c0c0e'); img('hearth_backdrop', 0, H - 515);
   const top = Math.max(60, Math.round(H / 2 - 190));
-  nine('b37a_window', 12, 5, top + 8, 196, 340); stretch('b37a_title_banner', 10, (W - 110) / 2, top, 110); ctext(W / 2, top + 5, 'The Hearth', 'N');
+  nine('b37a_window', 18, 5, top + 8, 196, 340, 4); stretch('b37a_title_banner', 10, (W - 110) / 2, top, 110); ctext(W / 2, top + 5, 'The Hearth', 'N');
   img('u07_ember_icon', 150, top + 28); text(162, top + 29, st.embers.toLocaleString(), 'N');
   const ST = ['u07_node_available', 'u07_node_ranked', 'u07_node_ranked', 'u07_node_maxed'];
   for (let i = 0; i < 17; i++) {
@@ -259,7 +272,7 @@ function drawHearth() {
 function drawSettings() {
   drawTitle(); hits.length = 0; rect(0, 0, W, H, '#00000096');
   const top = Math.round(H / 2 - 100);
-  nine('b37a_window', 12, 8, top + 8, 190, 196); stretch('b37a_title_banner', 10, (W - 100) / 2, top, 100); ctext(W / 2, top + 5, 'Settings', 'N');
+  nine('b37a_window', 18, 8, top + 8, 190, 196, 4); stretch('b37a_title_banner', 10, (W - 100) / 2, top, 100); ctext(W / 2, top + 5, 'Settings', 'N');
   img('b37b_close', 180, top + 12); hits.push({ x: 176, y: top + 8, w: 22, h: 22, id: 'close' });
   ['Game', 'Video', 'Audio'].forEach((tn, k) => { img(st.tab === k ? 'b37a_tab_active' : 'b37a_tab_normal', 22 + k * 56, top + 30); ctext(42 + k * 56, top + 33, tn, 'M', st.tab === k ? TXT : DIM, false); hits.push({ x: 22 + k * 56, y: top + 30, w: 40, h: 14, id: 'tab' + k }); });
   let y = top + 54;
@@ -352,8 +365,9 @@ function frame(now: number) {
   st.cd = st.cd.map(c => Math.max(0, c - dt / 3));
   if (st.flask < 2) { st.flaskT += dt * 2; if (st.flaskT >= 20) { st.flask++; st.flaskT = 0; } }
   if (scr === 'loading') { st.load += dt / 4; if (st.load >= 1.15) setScr('hud'); }
-  hits.length = 0; ctx.clearRect(0, 0, W, H);
+  hits.length = 0; ctx.clearRect(0, 0, W, H); showLogo = false;
   ({ title: drawTitle, loading: drawLoading, hud: () => drawHUD(), levelup: drawLevelup, hearth: drawHearth, settings: drawSettings, icons: drawIcons } as Record<Scr, () => void>)[scr]();
+  const k = innerWidth / W; logoEl.style.display = showLogo ? 'block' : 'none'; logoEl.style.width = 150 * k + 'px'; logoEl.style.top = 14 * k + 'px'; logoEl.style.filter = scr === 'settings' ? 'brightness(0.4)' : 'none';
   if (st.toastT > 0) { st.toastT -= dt; const w = tw('M', st.toast) + 16; nine('b37b_tooltip', 4, (W - w) / 2, 40, w, 16); ctext(W / 2, 44, st.toast, 'M'); }
   requestAnimationFrame(frame);
 }
