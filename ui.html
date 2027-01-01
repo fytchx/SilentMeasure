@@ -1,0 +1,17 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Ash & Ember UI test</title>
+<style>
+html,body{margin:0;background:#000;height:100%;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#c{display:block;width:100vw;image-rendering:pixelated;image-rendering:crisp-edges}
+#bar{position:fixed;right:6px;bottom:calc(6px + env(safe-area-inset-bottom));display:flex;gap:6px;z-index:5}
+#bar button,#bar select{font:14px sans-serif;background:#222a;color:#eee;border:1px solid #555;border-radius:6px;padding:6px 8px}
+#panel{position:fixed;left:0;right:0;bottom:0;max-height:55vh;overflow:auto;background:#111e;color:#ddd;font:14px sans-serif;padding:10px 12px 60px;display:none;z-index:4}
+#panel label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0}
+#panel input[type=text]{width:55%;font:14px sans-serif}#panel input[type=range]{width:55%}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="panel"></div>
+<div id="bar"><select id="scr"></select><button id="tv">Test values</button></div>
+<script type="module" src="./src/uitest/main.ts"></script>
+</body></html>
