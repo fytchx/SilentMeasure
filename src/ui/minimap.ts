@@ -4,9 +4,10 @@ import type { LoadedMap } from '../world/vigilMap';
  *  Lives in the round socket of the HUD art; rim buttons toggle the overlay and zoom.
  *  Fog of war: only explored tiles are drawn. Frame/icon art can replace the CSS later (classes mm-*). */
 type Mode = 'mini' | 'none' | 'both';
-const ICON_FILE: Record<string, string> = { brazier: 'icon_brazier', flag: 'icon_flag', root: 'icon_root', discovery: 'icon_discovery', boss: 'icon_boss', elite: 'icon_boss', oath: 'icon_oath', waystone: 'icon_waystone' };
+/** HD map pins (UI_Pack_HD Batch_03): bosses and elites get their own pins, every other objective the objective pin. */
+const ICON_FILE: Record<string, string> = { brazier: 'pin_objective', flag: 'pin_quest', root: 'pin_objective', discovery: 'pin_chest', boss: 'pin_boss', elite: 'pin_elite', oath: 'pin_quest', waystone: 'pin_portal' };
 const ICONS: Record<string, HTMLImageElement> = {};
-for (const [k, f] of Object.entries(ICON_FILE)) { const im = new Image(); im.src = `ui/${f}.png`; ICONS[k] = im; }
+for (const [k, f] of Object.entries(ICON_FILE)) { const im = new Image(); im.src = `hd/${f}.webp`; ICONS[k] = im; }
 export class Minimap {
   mode: Mode = 'mini';
   /** tiles shown across the minimap (zoom buttons change it) */
@@ -79,8 +80,8 @@ export class Minimap {
       const known = this.seen[Math.floor(p.y / T) * w + Math.floor(p.x / T)];
       const [x, y] = at(p.x, p.y); const im = ICONS[o.icon];
       if (known && im?.complete && im.naturalWidth) {
-        const w = Math.round(im.naturalWidth * 0.6 * z), h = Math.round(im.naturalHeight * 0.6 * z);
-        g.globalAlpha = this.done.has(o.id) ? 0.4 : 1; g.drawImage(im, Math.round(x - w / 2), Math.round(y - h / 2), w, h); g.globalAlpha = 1;
+        const h = Math.round(13 * z), w = Math.round(h * im.naturalWidth / im.naturalHeight);
+        g.globalAlpha = this.done.has(o.id) ? 0.4 : 1; g.imageSmoothingEnabled = true; g.drawImage(im, Math.round(x - w / 2), Math.round(y - h / 2), w, h); g.imageSmoothingEnabled = false; g.globalAlpha = 1;
       } else { g.font = `bold ${Math.round(9 * z)}px Georgia`; g.fillStyle = '#8a7a5a'; g.fillText('?', x, y); }
     }
   }

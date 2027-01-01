@@ -187,18 +187,21 @@ function stickMove(e: PointerEvent) {
   const m = Math.hypot(dx, dy), max = r.width / 2; if (m > max) { dx *= max / m; dy *= max / m; }
   touch.x = dx / max; touch.y = dy / max; knob.style.transform = `translate(${dx}px,${dy}px)`;
 }
-stick.addEventListener('pointerdown', e => { touch.id = e.pointerId; stick.setPointerCapture(e.pointerId); stickMove(e); });
+stick.addEventListener('pointerdown', e => { stick.classList.add('held'); touch.id = e.pointerId; stick.setPointerCapture(e.pointerId); stickMove(e); });
 stick.addEventListener('pointermove', e => e.pointerId === touch.id && stickMove(e));
-const release = () => { touch.id = -1; touch.x = touch.y = 0; knob.style.transform = ''; };
+const release = () => { stick.classList.remove('held'); touch.id = -1; touch.x = touch.y = 0; knob.style.transform = ''; };
 stick.addEventListener('pointerup', release); stick.addEventListener('pointercancel', release);
 
 // ---- skills ----
 const skillsEl = document.getElementById('skills')!;
+/** Painted HD spell icons (UI_Pack_HD Batch_10); anything else falls back to the pixel icon. */
+const HD_SPELL = new Set(['templar_strike', 'aegis_throw', 'verdict', 'hallowed_ground', 'hammerstorm', 'sunder_slam', 'sanctified_leap', 'spinning_maul', 'judged_earth', 'radiant_bolt', 'beacon_of_dawn', 'aegis_ward', 'starfall_prayer']);
 function setKit(k: SpellDef[]) {
   kit = k; cds.length = 0; skillsEl.innerHTML = '';
   k.forEach((sp, i) => {
     cds[i] = 0; const b = document.createElement('button'); b.className = 'skill'; b.id = `sk${i}`;
-    b.innerHTML = `<img src="${iconURL(sp.icon, 3)}"><span class="cd"></span><small>${sp.name}</small>`;
+    const hd = HD_SPELL.has(sp.id) ? `hd/spell_${sp.id}.webp` : iconURL(sp.icon, 3);
+    b.innerHTML = `<img src="${hd}" alt=""><span class="cd"></span><em class="num"></em><small>${sp.name}</small>`;
     b.onpointerdown = e => { e.preventDefault(); useSkill(i); }; skillsEl.appendChild(b);
   });
 }
@@ -233,26 +236,39 @@ function hud() {
   objUI();
   const m = Math.floor(time / 60), s = Math.floor(time % 60); $('time').lastElementChild!.textContent = `${m}:${String(s).padStart(2, '0')}`; $('kills').lastElementChild!.textContent = `${kills}`;
 }
+/** Card frame by weight: synergy cards are epic, short-max cards rare, the rest common (cards carry no rarity in data yet). */
+const cardRarity = (c: Card) => c.synergy ? 'epic' : c.max <= 2 ? 'rare' : 'common';
+const CARD_ICON: Record<string, string> = Object.fromEntries(Object.entries({
+  aegis_bounce: 'spell_aegis_throw', aegis_dmg: 'spell_aegis_throw', echo: 'spell_aegis_throw', vengeful: 'spell_aegis_throw',
+  verdict_count: 'spell_verdict', verdict_cd: 'spell_verdict', judged_long: 'spell_verdict',
+  ground_r: 'spell_hallowed_ground', ground_dmg: 'spell_hallowed_ground', pyre: 'spell_hallowed_ground', cstride: 'spell_hallowed_ground',
+  storm_count: 'spell_hammerstorm', storm_dur: 'spell_hammerstorm', vigil_orbit: 'spell_hammerstorm',
+  blade: 'spell_templar_strike', zeal: 'spellx_lightning_fist', fort: 'spellx_holy_armor', swift: 'spellx_winged_boot', strider: 'spellx_angel_wings',
+  harvest: 'spellx_healing_hands', radiant: 'spell_radiant_bolt', spark: 'spellx_phoenix', magnet: 'spellx_ruby_amulet',
+}).map(([k, v]) => [k, `hd/${v}.webp`]));
 function offerCards() {
   paused = true; const pool = CARDS.filter(c => (picks.get(c.id) ?? 0) < c.max);
   const choice: Card[] = [];
   if (lvl % 3 === 0) { const syn = pool.filter(c => c.synergy); if (syn.length) { const c = syn[Math.floor(Math.random() * syn.length)]; choice.push(c); pool.splice(pool.indexOf(c), 1); } }
   while (choice.length < 3 && pool.length) choice.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
-  const box = $('cards'); box.innerHTML = `<h2>Level ${lvl}</h2>`; box.style.display = 'flex';
+  const box = $('cards'); box.innerHTML = `<h2 class="plq2 cz">Level ${lvl}</h2>`; box.style.display = 'flex';
+  const row = document.createElement('div'); row.className = 'row3'; box.appendChild(row);
   for (const c of choice) {
     const b = document.createElement('button'); const n = picks.get(c.id) ?? 0;
-    b.innerHTML = `<img class="em" src="ui/card_${c.id}.png" alt=""><b>${c.name}</b><span>${c.text}</span><i>${n}/${c.max}</i>`;
+    b.className = `card ${cardRarity(c)}`;
+    const pips = Array.from({ length: c.max }, (_, k) => `<img src="hd/pip_${k < n ? 'full' : 'empty'}.webp" alt="">`).join('');
+    b.innerHTML = `${c.synergy ? '<div class="syn">Synergy</div>' : ''}<img class="em" src="${CARD_ICON[c.id] ?? `ui/card_${c.id}.png`}" alt=""><div class="rk">${pips}</div><div class="nm">${c.name}</div><div class="tx">${c.text}</div>`;
     b.onclick = () => { c.apply(kit, S); picks.set(c.id, n + 1); box.style.display = 'none'; pendingLevels--; if (pendingLevels > 0) offerCards(); else paused = false; hud(); };
-    box.appendChild(b);
+    row.appendChild(b);
   }
 }
 function gameOver() {
   over = true; const box = $('cards'); box.style.display = 'flex';
   const m = Math.floor(time / 60), s = Math.floor(time % 60);
-  box.innerHTML = `<h2>You fell</h2><p>Survived ${m}:${String(s).padStart(2, '0')} · ${kills} kills · Level ${lvl}</p>`;
+  box.innerHTML = `<div class="banner def cz">You Fell</div><p class="num">Survived ${m}:${String(s).padStart(2, '0')} · ${kills} kills · Level ${lvl}</p>`;
   profile.runs++; profile.kills += kills; profile.best = Math.max(profile.best, Math.floor(time)); saveProfile(profile);
-  const home = document.createElement('button'); home.innerHTML = '<b>Return to Emberhold</b><span>The Chronolith pulls you home</span>'; home.onclick = () => goTo('town'); box.appendChild(home);
-  const b = document.createElement('button'); b.innerHTML = '<b>Try again</b><span>Re-enter this timeline</span>'; b.onclick = () => goTo(MAP_ID); box.appendChild(b);
+  const b = document.createElement('button'); b.className = 'hb2 pri'; b.textContent = 'Try again'; b.onclick = () => goTo(MAP_ID); box.appendChild(b);
+  const home = document.createElement('button'); home.className = 'hb2'; home.textContent = 'Return to Emberhold'; home.onclick = () => goTo('town'); box.appendChild(home);
 }
 function reset() {
   horde.clear(); for (const g of gems) { g.on = false; g.s.visible = false; }
@@ -348,8 +364,8 @@ function objUI() {
 function victory() {
   over = true; const box = $('cards'); box.style.display = 'flex'; const m = Math.floor(time / 60), s2 = Math.floor(time % 60);
   profile.runs++; profile.kills += kills; profile.best = Math.max(profile.best, Math.floor(time)); profile.gold += runGold; profile.quests.vigil = 'done'; saveProfile(profile);
-  box.innerHTML = `<h2>The Vigil Is Rekindled</h2><p>Warden Vael has fallen · ${m}:${String(s2).padStart(2, '0')} · ${kills} kills · Level ${lvl} · ${runGold} gold</p>`;
-  const home = document.createElement('button'); home.innerHTML = '<b>Return to Emberhold</b><span>Vesper will want to hear of this</span>'; home.onclick = () => goTo('town'); box.appendChild(home);
+  box.innerHTML = `<div class="banner vic cz">Vigil Rekindled</div><p class="num">Warden Vael has fallen · ${m}:${String(s2).padStart(2, '0')} · ${kills} kills · Level ${lvl} · ${runGold} gold</p>`;
+  const home = document.createElement('button'); home.className = 'hb2 pri'; home.textContent = 'Return to Emberhold'; home.onclick = () => goTo('town'); box.appendChild(home);
 }
 
 // ---- movement speed (spec 10.1) ----
@@ -429,7 +445,8 @@ function step() {
   if (healAcc >= 4) { fx.number(hero.x, hero.y - 52, Math.round(healAcc), 0x7aff8a); healAcc = 0; }
   stepFlask(dt); if (flask.cd > 0 || flask.charges < flask.max || flask.hot > 0 || (time * 60) % 10 < 1) flaskUI();
   if (pendingLevels > 0 && !paused) { fx.ring(hero.x, hero.y, 4, 30, 0.4, HOLY.pale, 2); offerCards(); }
-  kit.forEach((sp, i) => { if (cds[i] > 0) cds[i] = Math.max(0, cds[i] - dt); const el = document.querySelector<HTMLElement>(`#sk${i} .cd`); if (el) el.style.background = cds[i] > 0 ? `conic-gradient(#0e1116cc ${(cds[i] / sp.cooldown) * 360}deg, transparent 0)` : 'transparent'; });
+  kit.forEach((sp, i) => { if (cds[i] > 0) cds[i] = Math.max(0, cds[i] - dt); const el = document.querySelector<HTMLElement>(`#sk${i} .cd`); if (el) el.style.background = cds[i] > 0 ? `conic-gradient(#0e1116cc ${(cds[i] / sp.cooldown) * 360}deg, #0e111655 0)` : 'transparent';
+    const n = document.querySelector<HTMLElement>(`#sk${i} em`); if (n) { const t = cds[i] > 0 ? (cds[i] < 1 ? cds[i].toFixed(1) : `${Math.ceil(cds[i])}`) : ''; if (n.textContent !== t) n.textContent = t; } });
   // movement: never locked by attacks or casts (survivor rule)
   let mx = touch.x, my = touch.y;
   if (keys.has('a') || keys.has('arrowleft')) mx = -1; if (keys.has('d') || keys.has('arrowright')) mx = 1;
@@ -448,7 +465,7 @@ function step() {
 reset(); paused = true;
 // Settings (gear in the minimap rim)
 { const box = $('settings'); let was = false;
-  const lab = (id: string, on: boolean) => { $(id).querySelector('b')!.textContent = on ? 'On' : 'Off'; };
+  const lab = (id: string, on: boolean) => { $(id).querySelector('b')!.textContent = on ? 'On' : 'Off'; $(id).classList.toggle('on', on); };
   $('b-set').onclick = () => { if (box.style.display === 'flex') return; was = paused; paused = true; box.style.display = 'flex'; };
   $('s-resume').onclick = () => { box.style.display = 'none'; paused = was; };
   fx.opts.numbers = settings.numbers; fx.opts.shake = settings.shake;
@@ -458,6 +475,7 @@ reset(); paused = true;
   $('s-max').onclick = () => { settings.alwaysMax = !settings.alwaysMax; lab('s-max', settings.alwaysMax); saveSettings(); };
   $('s-restart').onclick = () => goTo(MAP_ID);
   $('s-town').onclick = () => goTo('town');
+  $('t-set').onclick = () => { was = true; paused = true; box.style.display = 'flex'; };
   if (TOWN) { ($('s-restart') as HTMLElement).style.display = 'none'; ($('s-town') as HTMLElement).style.display = 'none'; }
 }
 document.getElementById('begin')!.onclick = () => { document.getElementById('title')!.style.display = 'none'; paused = false; sessionStorage.setItem('ae_in', '1'); toast(map.def.name, TOWN ? 'The last lit town' : 'A timeline of the past'); };
@@ -471,8 +489,8 @@ function talkTarget(n: Npc | undefined) {
   if (!dlg.style.display || dlg.style.display === 'none') {
     const nearPortal = !!chrono && Math.hypot(hero.x - chrono.x, (hero.y - chrono.y) * 1.4) < 46;
     if (n !== talkNpc || nearPortal !== talkPortal) { talkNpc = n; talkPortal = nearPortal && !n;
-      if (talkNpc) { talkBtn.innerHTML = `Talk<small>${talkNpc.def.name}</small>`; talkBtn.style.display = 'block'; }
-      else if (talkPortal) { talkBtn.innerHTML = `Touch<small>The Chronolith</small>`; talkBtn.style.display = 'block'; }
+      if (talkNpc) { talkBtn.classList.remove('touch'); talkBtn.innerHTML = `Talk<small>${talkNpc.def.name}</small>`; talkBtn.style.display = 'block'; }
+      else if (talkPortal) { talkBtn.classList.add('touch'); talkBtn.innerHTML = `Touch<small>The Chronolith</small>`; talkBtn.style.display = 'block'; }
       else talkBtn.style.display = 'none'; }
   }
 }
@@ -511,7 +529,9 @@ if (!TOWN) {
     toast: (t, s2) => toast(t, s2), complete: id => minimap.done.add(id), victory });
   await objs.init();
 }
-(window as any).__game = { get objs() { return objs; }, BOSSES, get over() { return over; }, get zoom() { return camZ; }, S, hero, torches: map.flames, map, get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; }, flask, settings };
+(window as any).__game = { offerCards, victory, get objs() { return objs; }, BOSSES, get over() { return over; }, get zoom() { return camZ; }, S, hero, torches: map.flames, map, get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; }, flask, settings };
+{ const ld = document.getElementById('loading'); clearInterval((window as any).__ld); const bar = document.getElementById('ld-bar'); if (bar) bar.style.width = '70.8%';
+  if (ld) setTimeout(() => { ld.style.transition = 'opacity .35s'; ld.style.opacity = '0'; setTimeout(() => ld.remove(), 380); }, 250); }
 app.ticker.add(t => {
   acc += t.deltaMS; if (acc > 250) acc = 250; while (acc >= STEP) { step(); acc -= STEP; }
   // Render between the last two sim steps, so 90/120 Hz screens and uneven frames stay smooth.
