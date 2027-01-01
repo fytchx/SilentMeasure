@@ -34,6 +34,7 @@
   #flask{position:fixed;left:calc(50% - 16px);bottom:22px;transform:translateX(-50%);width:58px;height:58px;z-index:6;pointer-events:auto;border:0;padding:0;border-radius:50%;background:url(ui/flask_full.png) center/100% 100% no-repeat;filter:drop-shadow(0 2px 4px #000c)}
   #flask::before{content:'';position:absolute;inset:-40%;border-radius:50%}
   #flask.empty{background-image:url(ui/flask_empty.png)}
+  #flask.lock{filter:drop-shadow(0 2px 4px #000c) brightness(.7)}
   #flask .cd{position:absolute;inset:8%;border-radius:50%;pointer-events:none}
   #flask b{position:absolute;right:-4px;bottom:-4px;min-width:20px;height:20px;border-radius:50%;background:radial-gradient(#8a2a10,#2a0c06);border:1px solid #d8b46a;font:bold 12px Georgia;line-height:19px;color:#ffe9b0;text-align:center}
   #settings{position:fixed;inset:0;z-index:15;background:#07080bcc;display:none;align-items:center;justify-content:center}
@@ -98,7 +99,7 @@
 </div>
 <div id="settings"><div class="win"><h3>Settings</h3>
   <button id="s-num">Damage numbers <b>On</b></button><button id="s-shake">Screen shake <b>On</b></button>
-  <button id="s-grade">Atmosphere filter <b>On</b></button><button id="s-restart">Restart run <b></b></button><button id="s-town">Return to Emberhold <b></b></button><button id="s-resume">Resume <b></b></button></div></div>
+  <button id="s-max">Joystick: always full speed <b>On</b></button><button id="s-restart">Restart run <b></b></button><button id="s-town">Return to Emberhold <b></b></button><button id="s-resume">Resume <b></b></button></div></div>
 <button id="flask" title="Flask (Q)"><span class="cd"></span><b>2</b></button>
 <div id="stick"><div id="knob"></div></div>
 <div id="skills"></div>

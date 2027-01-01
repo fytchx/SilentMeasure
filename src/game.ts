@@ -3,7 +3,6 @@ import { AnimatedSprite, Application, Assets, Container, Graphics, RenderTexture
 import { Fx, HOLY } from './fx/fx';
 import { Ctx, SpellDef, TEMPLAR_SPELLS, canCast, castSpell, liveZones, onKill, stepSpells } from './combat/spells';
 import { OutlineLayer } from './fx/outline';
-import { makeGrade } from './fx/grade';
 import { JUDGE } from './combat/targets';
 import { iconURL } from './art/pixel';
 import { CharacterBaker } from './character/baker';
@@ -31,7 +30,7 @@ document.body.prepend(app.canvas);
 let SCALE = 3;
 let rt = RenderTexture.create({ width: 8, height: 8, scaleMode: 'nearest' });
 const view = new Sprite(rt); app.stage.addChild(view);
-const grade = makeGrade(); view.filters = [grade.filter];
+
 const flashLayer = new Graphics(); flashLayer.blendMode = 'add'; app.stage.addChild(flashLayer);
 // Edge warnings (screen space): heavies, empowered mobs (later elites, bosses, projectiles). Trash never gets one.
 const edgeLayer = new Container(); app.stage.addChild(edgeLayer);
@@ -125,22 +124,33 @@ function maybeVial(e: Enemy) {
   const v = vials.find(v => !v.on); if (!v) return; Object.assign(v, { x: e.x, y: e.y, on: true, pull: false }); v.s.visible = true;
   v.l = light.add({ x: e.x, y: e.y - 6, color: 0xff4a3a, radius: 20, power: 0.9, flicker: 2 });
 }
-const flask = { charges: 2, max: 2, cd: 0 };
-let brazHeal = 0, brazCd = 0, healAcc = 0, calmT = 0, wasInGround = false, strideT = 0;
+/** Flask (doc 01 6.1): 2 charges, each refills in 20 s one at a time (twice as fast inside a lit brazier),
+ *  a sip heals 40% max HP over 1 s, 2 s lockout between sips. Charges and timings are data for the Hearth later. */
+const FLASK = { refill: 20, lockout: 2, heal: 0.4, healTime: 1 };
+const flask = { charges: 2, max: 2, cd: 0, refill: 0, hot: 0 };
+let brazHeal = 0, brazCd = 0, healAcc = 0, calmT = 0, wasInGround = false, strideT = 0, inBrazier = false;
 function heal(n: number) { const before = S.hp; S.hp = Math.min(S.maxHp, S.hp + n); const got = S.hp - before; if (got > 0) { healAcc += got; } return got; }
 function resetSustain() {
   for (const v of vials) { v.on = false; v.s.visible = false; if (v.l) light.remove(v.l); v.l = undefined; }
-  flask.charges = flask.max; flask.cd = 0; brazHeal = brazCd = healAcc = calmT = strideT = 0; wasInGround = false; flaskUI();
+  flask.charges = flask.max; flask.cd = flask.refill = flask.hot = 0; brazHeal = brazCd = healAcc = calmT = strideT = 0; wasInGround = false; flaskUI();
 }
 function flaskUI() {
   const b = document.getElementById('flask'); if (!b) return;
-  b.classList.toggle('empty', flask.charges <= 0); (b.querySelector('b') as HTMLElement).textContent = `${flask.charges}`;
-  (b.querySelector('.cd') as HTMLElement).style.background = flask.cd > 0 ? `conic-gradient(#0e1116cc ${(flask.cd / 2) * 360}deg, transparent 0)` : '';
+  b.classList.toggle('empty', flask.charges <= 0); b.classList.toggle('lock', flask.cd > 0); (b.querySelector('b') as HTMLElement).textContent = `${flask.charges}`;
+  // radial sweep = the charge currently refilling
+  const f = flask.charges < flask.max ? 1 - flask.refill / FLASK.refill : 0;
+  (b.querySelector('.cd') as HTMLElement).style.background = f > 0 ? `conic-gradient(#0e1116cc ${f * 360}deg, transparent 0)` : '';
 }
 function drinkFlask() {
   if (paused || over || flask.charges <= 0 || flask.cd > 0 || S.hp >= S.maxHp) return;
-  flask.charges--; flask.cd = 2; heal(S.maxHp * 0.4);
+  flask.charges--; flask.cd = FLASK.lockout; flask.hot = FLASK.healTime;
   fx.ring(hero.x, hero.y, 4, 24, 0.35, 0xff8a7a, 2); fx.burst(hero.x, hero.y - 20, 12, 50, { ramp: [0xffe0d0, 0xff6a5a, 0xa82828], vy: -30, life: 0.5, size: 2, size1: 1 }); flaskUI();
+}
+function stepFlask(dt: number) {
+  if (flask.hot > 0) { const d = Math.min(dt, flask.hot); flask.hot -= d; heal(S.maxHp * FLASK.heal * d / FLASK.healTime); }
+  flask.cd = Math.max(0, flask.cd - dt);
+  if (flask.charges < flask.max) { flask.refill += dt * (inBrazier ? 2 : 1); if (flask.refill >= FLASK.refill) { flask.charges++; flask.refill = 0; fx.ring(hero.x, hero.y, 3, 14, 0.25, 0xff8a7a, 1); } }
+  else flask.refill = 0;
 }
 document.getElementById('flask')!.onpointerdown = e => { e.preventDefault(); drinkFlask(); };
 addEventListener('keydown', e => { if (e.key.toLowerCase() === 'q') drinkFlask(); });
@@ -150,7 +160,23 @@ type Gem = { s: Sprite; x: number; y: number; v: number; on: boolean; pull: bool
 const gems: Gem[] = Array.from({ length: 400 }, () => { const s = new Sprite(art('pickups/xp_gem').frames[0]); s.anchor.set(0.5, 1); s.visible = false; actors.addChild(s); return { s, x: 0, y: 0, v: 0, on: false, pull: false }; });
 function dropGem(x: number, y: number, v: number) { const g = gems.find(g => !g.on) ?? gems[0]; Object.assign(g, { x, y, v, on: true, pull: false }); g.s.visible = true; g.s.scale.set(v >= 5 ? 1.6 : 1); }
 
+// ---- player settings (device-local) ----
+const settings = { numbers: true, shake: true, alwaysMax: true, ...(JSON.parse(localStorage.getItem('ae_settings') || '{}')) };
+function saveSettings() { localStorage.setItem('ae_settings', JSON.stringify(settings)); }
+
 // ---- input ----
+/** Multi-touch taps: mobile browsers only turn a single-finger tap into a click, so a tap made while
+ *  another finger holds the joystick never arrives. Every touch pointer is tracked by pointerId here;
+ *  a short tap on anything with a click handler fires it directly, and the browser's own late click is dropped. */
+{ const downs = new Map<number, { el: Element; x: number; y: number }>(); let fired: Element | null = null, firedAt = 0;
+  const target = (t: EventTarget | null) => { for (let el = t as HTMLElement | null; el && el !== document.body; el = el.parentElement) if (el.onclick) return el; return null; };
+  addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; const el = target(e.target); if (el) downs.set(e.pointerId, { el, x: e.clientX, y: e.clientY }); }, true);
+  addEventListener('pointercancel', e => downs.delete(e.pointerId), true);
+  addEventListener('pointerup', e => { const d = downs.get(e.pointerId); downs.delete(e.pointerId); if (!d) return;
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14 || target(document.elementFromPoint(e.clientX, e.clientY)) !== d.el) return;
+    fired = d.el; firedAt = performance.now(); (d.el as HTMLElement).click(); }, true);
+  addEventListener('click', e => { if (e.isTrusted && fired && performance.now() - firedAt < 700 && target(e.target) === fired) { e.stopImmediatePropagation(); e.preventDefault(); fired = null; } }, true);
+}
 const keys = new Set<string>();
 addEventListener('keydown', e => { keys.add(e.key.toLowerCase()); const n = '1234'.indexOf(e.key); if (n >= 0) useSkill(n); });
 addEventListener('keyup', e => keys.delete(e.key.toLowerCase()));
@@ -396,21 +422,21 @@ function step() {
     v.s.position.set(Math.round(v.x), Math.round(v.y + Math.sin(time * 5 + v.x) * 1.5)); v.s.zIndex = v.y; if (v.l) { v.l.x = v.x; v.l.y = v.y - 6; }
   }
   // lit braziers: +4% max HP/s inside the light; 15 s recharge after healing 25% max HP
-  let inBrazier = false;
+  inBrazier = false;
   for (const b of map.braziers) { b.light.radius = b.r0 * (1 + S.spark); if (Math.hypot(hero.x - b.x, (hero.y - b.y) * 1.3) < b.r0 * 0.7 * (1 + S.spark)) inBrazier = true; }
   brazCd -= dt;
   if (inBrazier && brazCd <= 0 && S.hp < S.maxHp) { brazHeal += heal(S.maxHp * 0.04 * dt); if (brazHeal >= S.maxHp * 0.25) { brazHeal = 0; brazCd = 15; } if (Math.random() < 0.3) fx.emit({ x: hero.x + (Math.random() - 0.5) * 14, y: hero.y - Math.random() * 30, vy: -22, life: 0.5, size: 2, size1: 1, ramp: [0xfff0c0, 0xffb060, 0xd8701e] }); }
   if (healAcc >= 4) { fx.number(hero.x, hero.y - 52, Math.round(healAcc), 0x7aff8a); healAcc = 0; }
-  flask.cd = Math.max(0, flask.cd - dt); if (flask.cd > 0 || (time * 60) % 10 < 1) flaskUI();
+  stepFlask(dt); if (flask.cd > 0 || flask.charges < flask.max || flask.hot > 0 || (time * 60) % 10 < 1) flaskUI();
   if (pendingLevels > 0 && !paused) { fx.ring(hero.x, hero.y, 4, 30, 0.4, HOLY.pale, 2); offerCards(); }
   kit.forEach((sp, i) => { if (cds[i] > 0) cds[i] = Math.max(0, cds[i] - dt); const el = document.querySelector<HTMLElement>(`#sk${i} .cd`); if (el) el.style.background = cds[i] > 0 ? `conic-gradient(#0e1116cc ${(cds[i] / sp.cooldown) * 360}deg, transparent 0)` : 'transparent'; });
   // movement: never locked by attacks or casts (survivor rule)
   let mx = touch.x, my = touch.y;
   if (keys.has('a') || keys.has('arrowleft')) mx = -1; if (keys.has('d') || keys.has('arrowright')) mx = 1;
   if (keys.has('w') || keys.has('arrowup')) my = -1; if (keys.has('s') || keys.has('arrowdown')) my = 1;
-  const m = Math.hypot(mx, my), moving = m > 0.2;
+  const m = Math.hypot(mx, my), moving = m > (settings.alwaysMax ? 0.12 : 0.2);
   if (moving) {
-    const v = (moveSpeed() / 60) * Math.min(1, m) / m, nx = hero.x + mx * v, ny = hero.y + my * v * 0.8;
+    const v = (moveSpeed() / 60) * (settings.alwaysMax ? 1 : Math.min(1, m)) / m, nx = hero.x + mx * v, ny = hero.y + my * v * 0.8;
     if (!blocked(nx, hero.y)) hero.x = nx; if (!blocked(hero.x, ny)) hero.y = ny;
     if (!busy && Math.abs(mx) > 0.15) facing = Math.sign(mx);
   }
@@ -425,9 +451,11 @@ reset(); paused = true;
   const lab = (id: string, on: boolean) => { $(id).querySelector('b')!.textContent = on ? 'On' : 'Off'; };
   $('b-set').onclick = () => { if (box.style.display === 'flex') return; was = paused; paused = true; box.style.display = 'flex'; };
   $('s-resume').onclick = () => { box.style.display = 'none'; paused = was; };
-  $('s-num').onclick = () => { fx.opts.numbers = !fx.opts.numbers; lab('s-num', fx.opts.numbers); };
-  $('s-shake').onclick = () => { fx.opts.shake = !fx.opts.shake; lab('s-shake', fx.opts.shake); };
-  $('s-grade').onclick = () => { const on = !view.filters?.length; view.filters = on ? [grade.filter] : []; lab('s-grade', on); };
+  fx.opts.numbers = settings.numbers; fx.opts.shake = settings.shake;
+  lab('s-num', settings.numbers); lab('s-shake', settings.shake); lab('s-max', settings.alwaysMax);
+  $('s-num').onclick = () => { fx.opts.numbers = settings.numbers = !settings.numbers; lab('s-num', settings.numbers); saveSettings(); };
+  $('s-shake').onclick = () => { fx.opts.shake = settings.shake = !settings.shake; lab('s-shake', settings.shake); saveSettings(); };
+  $('s-max').onclick = () => { settings.alwaysMax = !settings.alwaysMax; lab('s-max', settings.alwaysMax); saveSettings(); };
   $('s-restart').onclick = () => goTo(MAP_ID);
   $('s-town').onclick = () => goTo('town');
   if (TOWN) { ($('s-restart') as HTMLElement).style.display = 'none'; ($('s-town') as HTMLElement).style.display = 'none'; }
@@ -483,7 +511,7 @@ if (!TOWN) {
     toast: (t, s2) => toast(t, s2), complete: id => minimap.done.add(id), victory });
   await objs.init();
 }
-(window as any).__game = { get objs() { return objs; }, BOSSES, get over() { return over; }, get zoom() { return camZ; }, S, hero, torches: map.flames, map, get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; } };
+(window as any).__game = { get objs() { return objs; }, BOSSES, get over() { return over; }, get zoom() { return camZ; }, S, hero, torches: map.flames, map, get time() { return time; }, set time(v: number) { time = v; }, horde, get lvl() { return lvl; }, flask, settings };
 app.ticker.add(t => {
   acc += t.deltaMS; if (acc > 250) acc = 250; while (acc >= STEP) { step(); acc -= STEP; }
   // Render between the last two sim steps, so 90/120 Hz screens and uneven frames stay smooth.
@@ -506,7 +534,6 @@ app.ticker.add(t => {
   view.position.set(Math.round(app.screen.width / 2 - (ccx - cx) * zoom), Math.round(app.screen.height / 2 - (ccy - cy) * zoom));
   world.position.set(-cx + fx.shakeX, -cy + fx.shakeY); camX = cx; camY = cy;
   if ((mmT += t.deltaMS) > 66) { mmT = 0; minimap.draw(rx, ry, time, horde.list.filter(e => e.on).map(e => ({ x: e.x, y: e.y, elite: e.def.mass >= 2 }))); }
-  grade.time = time;
   heroLight.x = lx; heroLight.y = ly - 14; footGlow.position.set(lx, ly);
   // unlit outlines: hero always; empowered amber, elites cyan, bosses crimson; objective props pulse
   heroLine.begin(); heroLine.add(hero.texture, lx, ly, hero.anchor.x, hero.anchor.y, hero.scale.x, hero.scale.y); heroLine.end();
