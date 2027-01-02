@@ -34,4 +34,17 @@ export class SpatialHash<T extends HashItem> {
       }
     }
   }
+
+  /** Calls fn for every item in cells overlapping a circle of radius r (for spell ranges > 1 cell). */
+  forRange(x: number, y: number, r: number, fn: (item: T) => boolean | void): void {
+    const c0x = Math.floor((x - r) / this.cell), c1x = Math.floor((x + r) / this.cell);
+    const c0y = Math.floor((y - r) / this.cell), c1y = Math.floor((y + r) / this.cell);
+    for (let cy = c0y; cy <= c1y; cy++) {
+      for (let cx = c0x; cx <= c1x; cx++) {
+        const arr = this.cells.get(this.key(cx, cy));
+        if (!arr) continue;
+        for (const it of arr) if (fn(it)) return;
+      }
+    }
+  }
 }

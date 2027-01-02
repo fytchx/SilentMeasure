@@ -3,11 +3,21 @@
   "id": "paladin_templar",
   "classId": "paladin",
   "name": "Templar",
-  "spells": [],
+  "spells": [
+    "aegis_throw",
+    "verdict",
+    "hallowed_ground",
+    "hammerstorm"
+  ],
   "autoAttack": {
     "damage": 10,
     "interval": 0.8,
     "reach": 48,
     "arcDeg": 140
+  },
+  "flask": {
+    "charges": 2,
+    "healPct": 0.35,
+    "rechargeSec": 20
   }
 }

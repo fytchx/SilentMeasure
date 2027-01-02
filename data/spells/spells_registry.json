@@ -1,1 +1,52 @@
-[]
+[
+ {
+  "id": "aegis_throw",
+  "name": "Aegis Throw",
+  "behavior": "bolt",
+  "cooldown": 4,
+  "damage": 18,
+  "range": 220,
+  "speed": 280,
+  "hitRadius": 8,
+  "ricochets": 2,
+  "judgedBonusRicochets": 2,
+  "ricochetRange": 120
+ },
+ {
+  "id": "verdict",
+  "name": "Verdict",
+  "behavior": "strike",
+  "cooldown": 8,
+  "damage": 30,
+  "range": 180,
+  "delay": 0.4,
+  "radius": 40,
+  "appliesJudgedSec": 5
+ },
+ {
+  "id": "hallowed_ground",
+  "name": "Hallowed Ground",
+  "behavior": "zone",
+  "cooldown": 12,
+  "damage": 6,
+  "tick": 0.5,
+  "duration": 5,
+  "radius": 60,
+  "spreadsJudgedSec": 5
+ },
+ {
+  "id": "hammerstorm",
+  "name": "Hammerstorm",
+  "behavior": "orbit",
+  "cooldown": 14,
+  "damage": 8,
+  "duration": 6,
+  "count": 3,
+  "orbitRadius": 44,
+  "judgedOrbitRadius": 66,
+  "judgedCheckRange": 100,
+  "spin": 4,
+  "hitRadius": 10,
+  "perEnemyHitCd": 0.4
+ }
+]

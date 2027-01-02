@@ -1,6 +1,7 @@
 // Virtual thumb joystick (T-04). Floating: appears where the thumb lands in the
 // bottom half. Strict pointerId isolation: only the pointer that opened the stick
 // drives it; every other pointer is ignored. Graybox look; final styling is T-08.
+// T-06b feel pass: dynamic base (ring follows the thumb past its edge); smoothing lives in main's movement.
 
 const RADIUS = 48; // CSS px travel radius
 const DEADZONE = 0.1;
@@ -48,14 +49,21 @@ export class InputManager {
     const r = this.zone.getBoundingClientRect();
     let dx = e.clientX - r.left - this.ox;
     let dy = e.clientY - r.top - this.oy;
-    const d = Math.hypot(dx, dy);
-    if (d > RADIUS) { dx *= RADIUS / d; dy *= RADIUS / d; }
+    let d = Math.hypot(dx, dy);
+    if (d > RADIUS) {
+      // Dynamic base: the ring trails the thumb, so reversing direction is instant (no dead travel back)
+      this.ox += dx * (1 - RADIUS / d);
+      this.oy += dy * (1 - RADIUS / d);
+      place(this.base, this.ox, this.oy);
+      dx *= RADIUS / d; dy *= RADIUS / d;
+      d = RADIUS;
+    }
     place(this.knob, this.ox + dx, this.oy + dy);
     const m = Math.min(1, d / RADIUS);
     if (m < DEADZONE) { this.move.x = this.move.y = 0; return; }
     const k = (m - DEADZONE) / (1 - DEADZONE) / (d || 1);
-    this.move.x = (e.clientX - r.left - this.ox) * k;
-    this.move.y = (e.clientY - r.top - this.oy) * k;
+    this.move.x = dx * k;
+    this.move.y = dy * k;
     const mag = Math.hypot(this.move.x, this.move.y);
     if (mag > 1) { this.move.x /= mag; this.move.y /= mag; }
   }

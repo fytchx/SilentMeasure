@@ -9,5 +9,10 @@
     "hp": 100,
     "speed": 90,
     "footRadius": 10
+  },
+  "movement": {
+    "accelSec": 0.09,
+    "decelSec": 0.07,
+    "minAnalog": 0.35
   }
 }

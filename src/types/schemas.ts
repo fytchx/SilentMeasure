@@ -62,6 +62,8 @@ export interface ClassDef {
   name: string;
   specs: string[];
   baseStats: { hp: number; speed: number; footRadius: number };
+  /** Joystick feel: seconds to reach full speed / to stop, and the lowest analog speed past the deadzone. */
+  movement: { accelSec: number; decelSec: number; minAnalog: number };
 }
 
 export interface SpecDef {
@@ -71,6 +73,7 @@ export interface SpecDef {
   name: string;
   spells: string[];
   autoAttack: { damage: number; interval: number; reach: number; arcDeg: number };
+  flask: { charges: number; healPct: number; rechargeSec: number };
 }
 
 export interface EnemyDef {
@@ -100,4 +103,31 @@ export interface ItemDef {
   name: string;
   slot: GearSlot;
   rarity: 'common' | 'rare' | 'epic' | 'legendary';
+}
+
+/** Spell catalog entry (data/spells/spells_registry.json). Fields beyond the common ones depend on behavior. */
+export interface SpellDef {
+  id: string;
+  name: string;
+  behavior: 'bolt' | 'strike' | 'zone' | 'orbit';
+  cooldown: number;
+  damage: number;
+  range?: number;
+  speed?: number;
+  hitRadius?: number;
+  ricochets?: number;
+  judgedBonusRicochets?: number;
+  ricochetRange?: number;
+  delay?: number;
+  radius?: number;
+  appliesJudgedSec?: number;
+  tick?: number;
+  duration?: number;
+  spreadsJudgedSec?: number;
+  count?: number;
+  orbitRadius?: number;
+  judgedOrbitRadius?: number;
+  judgedCheckRange?: number;
+  spin?: number;
+  perEnemyHitCd?: number;
 }

@@ -11,8 +11,10 @@ import { loadMap, type LoadedMap } from './systems/MapLoader';
 import { WorldObjects } from './systems/WorldObjects';
 import { EnemySystem } from './systems/EnemySystem';
 import { CombatEngine } from './systems/CombatEngine';
+import { SpellBehaviorRunner } from './systems/SpellBehaviorRunner';
+import { SpellBar } from './ui/SpellBar';
 import { BootOverlay } from './ui/BootOverlay';
-import type { ClassDef, EnemyDef, SpecDef } from './types/schemas';
+import type { ClassDef, EnemyDef, SpecDef, SpellDef } from './types/schemas';
 
 const MAPS = ['emberhold_hub', 'map01_ashen_vigil'];
 const HERO_H = 48; // DEC-012 adult human height (art px)
@@ -31,12 +33,14 @@ async function boot(): Promise<void> {
   const renderer = new Renderer();
   await renderer.init(gameRoot);
   const { groundLayer, ySortWorldLayer } = renderer.layers;
-  const worldLayers = [groundLayer, renderer.layers.decalAndTelegraphLayer, ySortWorldLayer];
+  // vfx holds world-space effects (swing, bolts, hammers), so it must follow the camera too
+  const worldLayers = [groundLayer, renderer.layers.decalAndTelegraphLayer, ySortWorldLayer, renderer.layers.vfxAdditiveLayer];
   const overlay = new BootOverlay(uiRoot);
 
-  const [cls, spec] = await Promise.all([
+  const [cls, spec, spellCatalog] = await Promise.all([
     loadData<ClassDef>('classes/paladin.json'),
     loadData<SpecDef>('specs/paladin_templar.json'),
+    loadData<SpellDef[]>('spells/spells_registry.json'),
   ]);
   const dataOk = cls.id === 'paladin' && spec.id === 'paladin_templar' && spec.classId === cls.id;
   overlay.setData(dataOk, dataOk ? '' : '(id mismatch)');
@@ -44,6 +48,14 @@ async function boot(): Promise<void> {
   const SPEED = cls.baseStats.speed;
   const combat = new CombatEngine(cls, spec, renderer.layers.vfxAdditiveLayer);
   let enemies: EnemySystem | null = null;
+  const kit = spec.spells.map((id) => {
+    const s = spellCatalog.find((c) => c.id === id);
+    if (!s) throw new Error(`spell "${id}" missing from spells_registry.json`);
+    return s;
+  });
+  const spells = new SpellBehaviorRunner(kit, spec, renderer.layers.vfxAdditiveLayer, () => renderer.layers.decalAndTelegraphLayer);
+  // Smoothed hero velocity (art px/s): eases toward the stick so starts and stops feel fluid
+  const vel = { x: 0, y: 0 };
 
   // Graybox hero: 48px silhouette, feet at (x, y).
   const hero = new Container({ label: 'debug_hero' });
@@ -84,6 +96,8 @@ async function boot(): Promise<void> {
       for (const c of groundLayer.removeChildren()) c.destroy({ children: true });
       for (const c of ySortWorldLayer.removeChildren()) if (c !== hero) c.destroy({ children: true });
       const decal = renderer.layers.decalAndTelegraphLayer;
+      spells.reset(); // before the decal layer is torn down (strike/zone graphics live there)
+      vel.x = vel.y = 0;
       objects?.destroy();
       for (const c of decal.removeChildren()) c.destroy({ children: true });
       groundLayer.addChild(m.ground);
@@ -114,22 +128,46 @@ async function boot(): Promise<void> {
 
   window.addEventListener('pointerdown', (e) => overlay.touch(e.pointerId));
 
+  const bar = new SpellBar(uiRoot, kit.map((s) => s.name),
+    (i) => { if (spells.cast(i, hero.x, hero.y, enemies)) overlay.setLog(`CAST ${kit[i].name}`); },
+    () => { const h = spells.drink(combat.hp, combat.maxHp); if (h > 0) { combat.hp += h; overlay.setLog(`FLASK +${Math.round(h)}`); } });
+  let barTimer = 0;
   const loop = new GameLoop(renderer.app.ticker);
   let fpsTimer = 0;
   loop.add((dt) => {
-    if (map && (input.move.x || input.move.y)) {
-      // Axis-separated move + circle push-out = smooth wall-sliding (DEC-018)
-      let p = map.collision.resolveCircle(hero.x + input.move.x * SPEED * dt, hero.y, FOOT_R);
-      p = map.collision.resolveCircle(p.x, p.y + input.move.y * SPEED * dt, FOOT_R);
-      hero.position.set(p.x, p.y);
+    if (map) {
+      // Analog speed past the deadzone, then exponential ease (accel vs decel time constants)
+      const mag = Math.hypot(input.move.x, input.move.y);
+      const mv = cls.movement;
+      const speed = mag > 0 ? SPEED * (mv.minAnalog + (1 - mv.minAnalog) * mag) / mag : 0;
+      const tx = input.move.x * speed, ty = input.move.y * speed;
+      const tau = mag > 0 ? mv.accelSec : mv.decelSec;
+      const k = 1 - Math.exp(-dt / tau);
+      vel.x += (tx - vel.x) * k;
+      vel.y += (ty - vel.y) * k;
+      if (Math.abs(vel.x) < 0.5 && Math.abs(vel.y) < 0.5 && mag === 0) vel.x = vel.y = 0;
+      if (vel.x || vel.y) {
+        // Axis-separated move + circle push-out = smooth wall-sliding (DEC-018)
+        let p = map.collision.resolveCircle(hero.x + vel.x * dt, hero.y, FOOT_R);
+        p = map.collision.resolveCircle(p.x, p.y + vel.y * dt, FOOT_R);
+        // Kill velocity into walls so sliding doesn't build up stored speed
+        if (Math.abs(p.x - hero.x) < Math.abs(vel.x * dt) * 0.5) vel.x *= 0.5;
+        if (Math.abs(p.y - hero.y) < Math.abs(vel.y * dt) * 0.5) vel.y *= 0.5;
+        hero.position.set(p.x, p.y);
+      }
     }
     objects?.update(dt, hero.x, hero.y);
     if (map && combat.update(dt, hero.x, hero.y, enemies, objects)) {
       // Death placeholder until T-07: respawn at full HP, wave resets
       enemies?.reset();
+      spells.reset();
+      vel.x = vel.y = 0;
       hero.position.set(map.spawn.x, map.spawn.y);
       overlay.setLog('DIED: respawned');
     }
+    spells.update(dt, hero.x, hero.y, enemies);
+    barTimer += dt;
+    if (barTimer >= 0.1) { barTimer = 0; bar.update(spells.cooldowns, spells.flaskCharges); }
     ySort(ySortWorldLayer);
     camera();
     fpsTimer += dt;

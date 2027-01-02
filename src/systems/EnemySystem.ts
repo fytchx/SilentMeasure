@@ -5,6 +5,7 @@ import { SpatialHash } from '../engine/SpatialHash';
 import type { EnemyDef, SpawnerDef } from '../types/schemas';
 
 export const ENEMY_POOL_SIZE = 300;
+const JUDGED_TINT = 0xf5c451; // graybox read for Judged until the status icon art (T-16)
 
 export interface Enemy {
   active: boolean;
@@ -14,6 +15,9 @@ export interface Enemy {
   hp: number;
   flash: number;
   hitCd: number;
+  /** Seconds of Judged left (Templar primer). */
+  judged: number;
+  baseTint: number;
   sprite: Sprite;
 }
 
@@ -45,7 +49,7 @@ export class EnemySystem {
       s.anchor.set(0.5, 1);
       s.visible = false;
       layer.addChild(s);
-      this.pool.push({ active: false, def: defs[0], x: 0, y: 0, hp: 0, flash: 0, hitCd: 0, sprite: s });
+      this.pool.push({ active: false, def: defs[0], x: 0, y: 0, hp: 0, flash: 0, hitCd: 0, judged: 0, baseTint: 0, sprite: s });
     }
   }
 
@@ -67,10 +71,11 @@ export class EnemySystem {
       const p = this.walkable[(Math.random() * this.walkable.length) | 0];
       if (Math.hypot(p.x - hx, p.y - hy) < this.spawner.minDistFromHero) continue;
       const d = this.pickDef();
-      e.active = true; e.def = d; e.x = p.x; e.y = p.y; e.hp = d.hp; e.flash = 0; e.hitCd = 0;
+      e.active = true; e.def = d; e.x = p.x; e.y = p.y; e.hp = d.hp; e.flash = 0; e.hitCd = 0; e.judged = 0;
       const s = e.sprite;
       s.width = d.graybox.w; s.height = d.graybox.h;
-      s.tint = parseInt(d.graybox.color.slice(1), 16);
+      e.baseTint = parseInt(d.graybox.color.slice(1), 16);
+      s.tint = e.baseTint;
       s.visible = true;
       this.alive++;
       return;
@@ -94,6 +99,25 @@ export class EnemySystem {
     e.hp -= dmg;
     e.flash = 0.06; // 60 ms hit-flash
     if (e.hp <= 0) this.kill(e);
+  }
+
+  /** Nearest live enemy within range (any distance, multi-cell query). */
+  nearest(x: number, y: number, range: number, skip?: Set<Enemy>): Enemy | null {
+    let best: Enemy | null = null;
+    let bestD = range * range;
+    this.hash.forRange(x, y, range, (o) => {
+      if (!o.active || skip?.has(o)) return;
+      const d2 = (o.x - x) ** 2 + (o.y - y) ** 2;
+      if (d2 <= bestD) { bestD = d2; best = o; }
+    });
+    return best;
+  }
+
+  /** Every live enemy whose body overlaps a circle. */
+  inCircle(x: number, y: number, r: number, fn: (e: Enemy) => void): void {
+    this.hash.forRange(x, y, r + 16, (o) => {
+      if (o.active && (o.x - x) ** 2 + (o.y - y) ** 2 <= (r + o.def.radius) ** 2) fn(o);
+    });
   }
 
   /** Returns contact damage dealt to the hero this frame. */
@@ -136,7 +160,10 @@ export class EnemySystem {
       e.x = p.x; e.y = p.y;
       const s = e.sprite;
       s.position.set(e.x, e.y);
-      if (e.flash > 0) { e.flash -= dt; s.tint = 0xffffff; if (e.flash <= 0) s.tint = parseInt(d.graybox.color.slice(1), 16); }
+      if (e.judged > 0) e.judged -= dt;
+      if (e.flash > 0) e.flash -= dt;
+      const tint = e.flash > 0 ? 0xffffff : e.judged > 0 ? JUDGED_TINT : e.baseTint;
+      if (s.tint !== tint) s.tint = tint;
     }
     return dmg;
   }
