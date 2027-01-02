@@ -14,7 +14,7 @@ export class BootOverlay {
     this.el.className = 'boot-card';
     this.el.innerHTML = `
       <div class="boot-title">ASH &amp; EMBER</div>
-      <div class="boot-row"><span class="boot-label">Build</span><span>V1.0 | T-05 WORLD OBJECTS</span></div>
+      <div class="boot-row"><span class="boot-label">Build</span><span>V1.0 | T-06a COMBAT CORE</span></div>
       <div class="boot-row"><span class="boot-label">FPS</span><span data-k="fps">--</span></div>
       <div class="boot-row"><span class="boot-label">Viewport</span><span data-k="view">--</span></div>
       <div class="boot-row"><span class="boot-label">Data</span><span data-k="data">DATA SCHEMAS: ...</span></div>
@@ -58,9 +58,9 @@ export class BootOverlay {
     this.mapEl.classList.toggle('fail', !ok);
   }
 
-  setFps(fps: number): void {
+  setFps(fps: number, extra = ''): void {
     this.fpsEl.textContent = String(fps);
-    this.chip.textContent = `${fps} FPS`;
+    this.chip.textContent = extra ? `${fps} FPS | ${extra}` : `${fps} FPS`;
   }
 
   setViewport(w: number, h: number, dpr: number): void {

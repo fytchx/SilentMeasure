@@ -3,5 +3,11 @@
   "id": "paladin_templar",
   "classId": "paladin",
   "name": "Templar",
-  "spells": []
+  "spells": [],
+  "autoAttack": {
+    "damage": 10,
+    "interval": 0.8,
+    "reach": 48,
+    "arcDeg": 140
+  }
 }

@@ -26,6 +26,8 @@ export interface MapDef {
     L3_Entities_And_Props: MapEntity[];
     L4_Regions_And_Triggers: unknown[];
   };
+  /** Optional: maps without one are peaceful (Emberhold). */
+  spawner?: SpawnerDef;
 }
 
 export interface ColliderDef {
@@ -59,6 +61,7 @@ export interface ClassDef {
   id: string;
   name: string;
   specs: string[];
+  baseStats: { hp: number; speed: number; footRadius: number };
 }
 
 export interface SpecDef {
@@ -67,6 +70,7 @@ export interface SpecDef {
   classId: string;
   name: string;
   spells: string[];
+  autoAttack: { damage: number; interval: number; reach: number; arcDeg: number };
 }
 
 export interface EnemyDef {
@@ -76,6 +80,17 @@ export interface EnemyDef {
   speed: number;
   sprite: string;
   lootTable: string;
+  radius: number;
+  contactDamage: number;
+  spawnWeight: number;
+  graybox: { w: number; h: number; color: string };
+}
+
+export interface SpawnerDef {
+  enemyFile: string;
+  maxAlive: number;
+  rampSec: number;
+  minDistFromHero: number;
 }
 
 export type GearSlot = 'armor' | 'weapon' | 'amulet' | 'ring' | 'relic';

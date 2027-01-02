@@ -42,19 +42,34 @@ export class WorldObjects {
     uiRoot.append(this.button, this.toast);
   }
 
-  /** Collision hit from the hero's foot circle. Walk-into smash until T-06 brings real damage. */
-  onHit = (c: StaticCollider): void => {
-    const p = this.destructibles.get(c);
-    if (!p) return;
+  private readonly propHp = new Map<PlacedProp, number>();
+
+  /** Nearest intact destructible within reach of (x, y), for auto-attack. */
+  destructibleNear(x: number, y: number, reach: number): PlacedProp | null {
+    let best: PlacedProp | null = null;
+    let bestD = reach;
+    for (const p of this.destructibles.values()) {
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d <= bestD) { best = p; bestD = d; }
+    }
+    return best;
+  }
+
+  /** Real damage from combat (T-06). Breaks the prop at 0 HP. */
+  damageProp(p: PlacedProp, dmg: number): void {
+    const c = p.collider;
+    if (!c || !this.destructibles.has(c)) return;
+    const hp = (this.propHp.get(p) ?? p.def.destructible!.hp) - dmg;
+    this.propHp.set(p, hp);
+    if (hp > 0) return;
     this.destructibles.delete(c);
     c.enabled = false;
     const g = p.view.children[0] as Graphics;
     const box = p.def.graybox!;
     drawBox(g, box.w + 6, 4, 0x2a2420); // rubble
-    p.view.zIndex = -100000; // rubble lies under everything walking over it
-    (p.view as Container & { ySortOffset?: number }).ySortOffset = -100000;
+    (p.view as Container & { ySortOffset?: number }).ySortOffset = -100000; // rubble lies under walkers
     this.fire('SMASH', `destroy:${p.def.id} drop:${p.def.destructible!.dropTable}`);
-  };
+  }
 
   update(dt: number, hx: number, hy: number): void {
     for (const a of this.autos) {

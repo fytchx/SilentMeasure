@@ -216,5 +216,11 @@
    }
   ],
   "L4_Regions_And_Triggers": []
+ },
+ "spawner": {
+  "enemyFile": "enemies/enemies_vigil.json",
+  "maxAlive": 220,
+  "rampSec": 60,
+  "minDistFromHero": 220
  }
 }

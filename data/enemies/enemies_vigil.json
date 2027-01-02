@@ -1,1 +1,50 @@
-[]
+[
+ {
+  "id": "crypt_hound",
+  "name": "Crypt Hound",
+  "hp": 12,
+  "speed": 70,
+  "sprite": "gray_crypt_hound",
+  "lootTable": "mob_common",
+  "radius": 7,
+  "contactDamage": 4,
+  "spawnWeight": 3,
+  "graybox": {
+   "w": 18,
+   "h": 14,
+   "color": "#7A6A58"
+  }
+ },
+ {
+  "id": "ghoul",
+  "name": "Ghoul",
+  "hp": 20,
+  "speed": 45,
+  "sprite": "gray_ghoul",
+  "lootTable": "mob_common",
+  "radius": 8,
+  "contactDamage": 5,
+  "spawnWeight": 5,
+  "graybox": {
+   "w": 18,
+   "h": 34,
+   "color": "#5E7A5A"
+  }
+ },
+ {
+  "id": "gravebrute",
+  "name": "Gravebrute",
+  "hp": 80,
+  "speed": 30,
+  "sprite": "gray_gravebrute",
+  "lootTable": "mob_elite",
+  "radius": 13,
+  "contactDamage": 12,
+  "spawnWeight": 1,
+  "graybox": {
+   "w": 30,
+   "h": 44,
+   "color": "#6A4E5E"
+  }
+ }
+]

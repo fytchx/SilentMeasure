@@ -9,14 +9,14 @@ import { InputManager } from './engine/InputManager';
 import { followClamped } from './engine/Camera';
 import { loadMap, type LoadedMap } from './systems/MapLoader';
 import { WorldObjects } from './systems/WorldObjects';
+import { EnemySystem } from './systems/EnemySystem';
+import { CombatEngine } from './systems/CombatEngine';
 import { BootOverlay } from './ui/BootOverlay';
-import type { ClassDef, SpecDef } from './types/schemas';
+import type { ClassDef, EnemyDef, SpecDef } from './types/schemas';
 
 const MAPS = ['emberhold_hub', 'map01_ashen_vigil'];
 const HERO_H = 48; // DEC-012 adult human height (art px)
 const HERO_W = 20;
-const FOOT_R = 10; // hero foot collider radius (art px, constitution 3.6)
-const SPEED = 90; // art px/sec
 
 async function boot(): Promise<void> {
   const gameRoot = document.getElementById('game-root')!;
@@ -33,6 +33,17 @@ async function boot(): Promise<void> {
   const { groundLayer, ySortWorldLayer } = renderer.layers;
   const worldLayers = [groundLayer, renderer.layers.decalAndTelegraphLayer, ySortWorldLayer];
   const overlay = new BootOverlay(uiRoot);
+
+  const [cls, spec] = await Promise.all([
+    loadData<ClassDef>('classes/paladin.json'),
+    loadData<SpecDef>('specs/paladin_templar.json'),
+  ]);
+  const dataOk = cls.id === 'paladin' && spec.id === 'paladin_templar' && spec.classId === cls.id;
+  overlay.setData(dataOk, dataOk ? '' : '(id mismatch)');
+  const FOOT_R = cls.baseStats.footRadius;
+  const SPEED = cls.baseStats.speed;
+  const combat = new CombatEngine(cls, spec, renderer.layers.vfxAdditiveLayer);
+  let enemies: EnemySystem | null = null;
 
   // Graybox hero: 48px silhouette, feet at (x, y).
   const hero = new Container({ label: 'debug_hero' });
@@ -67,7 +78,7 @@ async function boot(): Promise<void> {
     try {
       const m = await loadMap(id);
       groundLayer.removeChildren();
-      ySortWorldLayer.removeChildren();
+      for (const c of ySortWorldLayer.removeChildren()) if (c !== hero) c.destroy({ children: true });
       const decal = renderer.layers.decalAndTelegraphLayer;
       objects?.destroy();
       decal.removeChildren();
@@ -75,6 +86,12 @@ async function boot(): Promise<void> {
       decal.addChild(...m.flats);
       objects = new WorldObjects(m.placed, decal, uiRoot, (msg) => overlay.setLog(msg));
       ySortWorldLayer.addChild(...m.props, hero);
+      enemies = null;
+      if (m.def.spawner) {
+        const defs = await loadData<EnemyDef[]>(m.def.spawner.enemyFile);
+        enemies = new EnemySystem(defs, m.def.spawner, m.collision, m.widthPx, m.heightPx, ySortWorldLayer);
+      }
+      combat.hp = combat.maxHp;
       const s = m.collision.resolveCircle(m.spawn.x, m.spawn.y, FOOT_R);
       hero.position.set(s.x, s.y);
       map = m;
@@ -98,28 +115,22 @@ async function boot(): Promise<void> {
   loop.add((dt) => {
     if (map && (input.move.x || input.move.y)) {
       // Axis-separated move + circle push-out = smooth wall-sliding (DEC-018)
-      const hit = objects?.onHit;
-      let p = map.collision.resolveCircle(hero.x + input.move.x * SPEED * dt, hero.y, FOOT_R, hit);
-      p = map.collision.resolveCircle(p.x, p.y + input.move.y * SPEED * dt, FOOT_R, hit);
+      let p = map.collision.resolveCircle(hero.x + input.move.x * SPEED * dt, hero.y, FOOT_R);
+      p = map.collision.resolveCircle(p.x, p.y + input.move.y * SPEED * dt, FOOT_R);
       hero.position.set(p.x, p.y);
     }
     objects?.update(dt, hero.x, hero.y);
+    if (map && combat.update(dt, hero.x, hero.y, enemies, objects)) {
+      // Death placeholder until T-07: respawn at full HP, wave resets
+      enemies?.reset();
+      hero.position.set(map.spawn.x, map.spawn.y);
+      overlay.setLog('DIED: respawned');
+    }
     ySort(ySortWorldLayer);
     camera();
     fpsTimer += dt;
-    if (fpsTimer >= 0.25) { fpsTimer = 0; overlay.setFps(loop.fps); }
+    if (fpsTimer >= 0.25) { fpsTimer = 0; overlay.setFps(loop.fps, `HP ${Math.ceil(combat.hp)} | ${enemies?.alive ?? 0} foes | ${enemies?.kills ?? 0} kills`); }
   });
-
-  try {
-    const [cls, spec] = await Promise.all([
-      loadData<ClassDef>('classes/paladin.json'),
-      loadData<SpecDef>('specs/paladin_templar.json'),
-    ]);
-    const ok = cls.id === 'paladin' && spec.id === 'paladin_templar' && spec.classId === cls.id;
-    overlay.setData(ok, ok ? '' : '(id mismatch)');
-  } catch (err) {
-    overlay.setData(false, err instanceof Error ? err.message : '');
-  }
 }
 
 void boot();

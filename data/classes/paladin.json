@@ -2,5 +2,12 @@
   "schemaVersion": 1,
   "id": "paladin",
   "name": "Paladin",
-  "specs": ["paladin_templar"]
+  "specs": [
+    "paladin_templar"
+  ],
+  "baseStats": {
+    "hp": 100,
+    "speed": 90,
+    "footRadius": 10
+  }
 }
