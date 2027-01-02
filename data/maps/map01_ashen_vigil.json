@@ -1,9 +1,166 @@
 {
-  "schemaVersion": 1,
-  "id": "map01_ashen_vigil",
-  "name": "Ashen Vigil",
-  "tileSize": 32,
-  "width": 0,
-  "height": 0,
-  "layers": []
+ "schemaVersion": 1,
+ "id": "map01_ashen_vigil",
+ "name": "Ashen Vigil",
+ "tileSize": 32,
+ "width": 24,
+ "height": 36,
+ "layers": {
+  "L0_Collision_IntGrid": {
+   "legend": {
+    ".": "walkable",
+    "#": "solid",
+    "~": "hazard",
+    "^": "boundary"
+   },
+   "rows": [
+    "^^^^^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^^^^^",
+    "^^^^................^^^^",
+    "^^^^................^^^^",
+    "^^^^................^^^^",
+    "^^^^..........~~~~..^^^^",
+    "^^^^..........~~~~..^^^^",
+    "^^^^..........~~~~..^^^^",
+    "^^^^..........~~~~..^^^^",
+    "^^^^................^^^^",
+    "^^^^................^^^^",
+    "^^^^................^^^^",
+    "^^^^................^^^^",
+    "^^^^....#...........^^^^",
+    "^^^^....#...........^^^^",
+    "^^^^....#...........^^^^",
+    "^^^^....#...........^^^^",
+    "^^^^................^^^^",
+    "^^^^................^^^^",
+    "^^^^................^^^^",
+    "^^^^................^^^^",
+    "^^^^................^^^^",
+    "^^^^................^^^^",
+    "^^^^................^^^^",
+    "^^^^^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^^^^^"
+   ]
+  },
+  "L1_Ground_AutoTiles": {
+   "legend": {
+    "a": "ash_soil",
+    "p": "stone_path",
+    "w": "deep_water",
+    "k": "cliff",
+    "r": "ruin_wall"
+   },
+   "rows": [
+    "rrrrkkkkkkkkkkkkkkkkrrrr",
+    "kkkkkkkkkkkkkkkkkkkkkkkk",
+    "kkkkkkkkkkkkkkkkkkkkkkkk",
+    "kkkkkkkkkkkkkkkkkkkkkkkk",
+    "kkkkkkkkkkkkkkkkkkkkkkkk",
+    "rrrrkkkkkkkkkkkkkkkkrrrr",
+    "kkkkkkkkkkkkkkkkkkkkkkkk",
+    "kkkkaaaaaaappaaaaaaakkkk",
+    "kkkkaaaaaaappaaaaaaakkkk",
+    "kkkkaaaaaaappaaaaaaakkkk",
+    "rrrraaaaaaappawwwwaarrrr",
+    "kkkkaaaaaaappawwwwaakkkk",
+    "kkkkaaaaaaappawwwwaakkkk",
+    "kkkkaaaaaaappawwwwaakkkk",
+    "kkkkaaaaaaappaaaaaaakkkk",
+    "rrrraaaaaaappaaaaaaarrrr",
+    "kkkkaaaaaaappaaaaaaakkkk",
+    "kkkkaaaaaaappaaaaaaakkkk",
+    "kkkkaaaaraappaaaaaaakkkk",
+    "kkkkaaaaraappaaaaaaakkkk",
+    "rrrraaaaraappaaaaaaarrrr",
+    "kkkkaaaaraappaaaaaaakkkk",
+    "kkkkaaaaaaappaaaaaaakkkk",
+    "kkkkaaaaaaappaaaaaaakkkk",
+    "kkkkaaaaaaappaaaaaaakkkk",
+    "rrrraaaaaaappaaaaaaarrrr",
+    "kkkkaaaaaaappaaaaaaakkkk",
+    "kkkkaaaaaaappaaaaaaakkkk",
+    "kkkkaaaaaaappaaaaaaakkkk",
+    "kkkkwwwwwwwwwwwwwwwwkkkk",
+    "rrrrwwwwwwwwwwwwwwwwrrrr",
+    "kkkkwwwwwwwwwwwwwwwwkkkk",
+    "kkkkwwwwwwwwwwwwwwwwkkkk",
+    "kkkkwwwwwwwwwwwwwwwwkkkk",
+    "kkkkwwwwwwwwwwwwwwwwkkkk",
+    "rrrrwwwwwwwwwwwwwwwwrrrr"
+   ]
+  },
+  "L2_Decals": [],
+  "L3_Entities_And_Props": [
+   {
+    "type": "player_spawn",
+    "x": 384,
+    "y": 832
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_dead_tree",
+    "x": 192,
+    "y": 320
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_dead_tree",
+    "x": 576,
+    "y": 544
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_dead_tree",
+    "x": 192,
+    "y": 832
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_boulder",
+    "x": 320,
+    "y": 480
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_boulder",
+    "x": 512,
+    "y": 768
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_stone_pillar",
+    "x": 320,
+    "y": 704
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_stone_pillar",
+    "x": 448,
+    "y": 704
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_brazier",
+    "x": 384,
+    "y": 384
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_brazier",
+    "x": 480,
+    "y": 608
+   }
+  ],
+  "L4_Regions_And_Triggers": []
+ }
 }

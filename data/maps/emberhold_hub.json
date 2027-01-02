@@ -1,9 +1,164 @@
 {
-  "schemaVersion": 1,
-  "id": "emberhold_hub",
-  "name": "Emberhold",
-  "tileSize": 32,
-  "width": 0,
-  "height": 0,
-  "layers": []
+ "schemaVersion": 1,
+ "id": "emberhold_hub",
+ "name": "Emberhold",
+ "tileSize": 32,
+ "width": 20,
+ "height": 32,
+ "layers": {
+  "L0_Collision_IntGrid": {
+   "legend": {
+    ".": "walkable",
+    "#": "solid",
+    "~": "hazard",
+    "^": "boundary"
+   },
+   "rows": [
+    "^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^",
+    "^^^^####....####^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^............^^^^",
+    "^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^",
+    "^^^^^^^^^^^^^^^^^^^^"
+   ]
+  },
+  "L1_Ground_AutoTiles": {
+   "legend": {
+    "s": "stone_plaza",
+    "c": "cobble",
+    "k": "cliff",
+    "r": "ruin_wall",
+    "m": "mist"
+   },
+   "rows": [
+    "kkkkkkkkkkkkkkkkkkkk",
+    "kkkkkkkkkkkkkkkkkkkk",
+    "kkkkkkkkkkkkkkkkkkkk",
+    "kkkkkkkkkkkkkkkkkkkk",
+    "kkkkkkkkkkkkkkkkkkkk",
+    "kkkkkkkkkkkkkkkkkkkk",
+    "kkkkkkkkkkkkkkkkkkkk",
+    "rrrrrrrrccccrrrrrrrr",
+    "rrrrccccccccccccrrrr",
+    "rrrrccccccccccccrrrr",
+    "rrrrccssssssssccrrrr",
+    "rrrrccssssssssccrrrr",
+    "rrrrccssssssssccrrrr",
+    "rrrrccssssssssccrrrr",
+    "rrrrccssssssssccrrrr",
+    "rrrrccssssssssccrrrr",
+    "rrrrccssssssssccrrrr",
+    "rrrrccssssssssccrrrr",
+    "rrrrccssssssssccrrrr",
+    "rrrrccssssssssccrrrr",
+    "rrrrccssssssssccrrrr",
+    "rrrrccssssssssccrrrr",
+    "rrrrccccccccccccrrrr",
+    "rrrrccccccccccccrrrr",
+    "rrrrccccccccccccrrrr",
+    "mmmmmmmmmmmmmmmmmmmm",
+    "mmmmmmmmmmmmmmmmmmmm",
+    "mmmmmmmmmmmmmmmmmmmm",
+    "mmmmmmmmmmmmmmmmmmmm",
+    "mmmmmmmmmmmmmmmmmmmm",
+    "mmmmmmmmmmmmmmmmmmmm",
+    "mmmmmmmmmmmmmmmmmmmm"
+   ]
+  },
+  "L2_Decals": [],
+  "L3_Entities_And_Props": [
+   {
+    "type": "player_spawn",
+    "x": 320,
+    "y": 688
+   },
+   {
+    "type": "prop",
+    "propId": "emberhold_chronolith",
+    "x": 320,
+    "y": 480
+   },
+   {
+    "type": "prop",
+    "propId": "station_forge",
+    "x": 192,
+    "y": 352
+   },
+   {
+    "type": "prop",
+    "propId": "station_hearth",
+    "x": 448,
+    "y": 352
+   },
+   {
+    "type": "prop",
+    "propId": "station_trainer",
+    "x": 192,
+    "y": 640
+   },
+   {
+    "type": "prop",
+    "propId": "station_stash",
+    "x": 448,
+    "y": 640
+   },
+   {
+    "type": "prop",
+    "propId": "npc_vesper",
+    "x": 400,
+    "y": 544
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_stone_pillar",
+    "x": 256,
+    "y": 448
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_stone_pillar",
+    "x": 384,
+    "y": 448
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_brazier",
+    "x": 320,
+    "y": 288
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_brazier",
+    "x": 320,
+    "y": 736
+   }
+  ],
+  "L4_Regions_And_Triggers": []
+ }
 }

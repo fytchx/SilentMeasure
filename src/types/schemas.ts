@@ -1,5 +1,17 @@
 // Content schemas (DEC-022). Minimal V1 shapes; later tickets extend them.
 
+export type CollisionClass = 'walkable' | 'solid' | 'hazard' | 'boundary';
+
+export interface GridLayer<T extends string> {
+  legend: Record<string, T>;
+  rows: string[];
+}
+
+export type MapEntity =
+  | { type: 'player_spawn'; x: number; y: number }
+  | { type: 'prop'; propId: string; x: number; y: number };
+
+/** Simple 5-layer map format mirroring LDtk's layer names (DEC-022). x/y are foot positions in art px. */
 export interface MapDef {
   schemaVersion: number;
   id: string;
@@ -7,7 +19,13 @@ export interface MapDef {
   tileSize: number;
   width: number;
   height: number;
-  layers: unknown[];
+  layers: {
+    L0_Collision_IntGrid: GridLayer<CollisionClass>;
+    L1_Ground_AutoTiles: GridLayer<string>;
+    L2_Decals: unknown[];
+    L3_Entities_And_Props: MapEntity[];
+    L4_Regions_And_Triggers: unknown[];
+  };
 }
 
 export interface ColliderDef {
@@ -32,6 +50,8 @@ export interface PropDef {
     channelSec?: number;
     action: string;
   } | null;
+  /** Graybox placeholder look until art tickets (T-12+). */
+  graybox?: { w: number; h: number; color: string };
 }
 
 export interface ClassDef {

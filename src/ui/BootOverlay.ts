@@ -4,6 +4,7 @@ export class BootOverlay {
   private readonly viewEl: HTMLSpanElement;
   private readonly dataEl: HTMLSpanElement;
   private readonly touchEl: HTMLSpanElement;
+  private readonly mapEl: HTMLSpanElement;
   private touches = 0;
 
   constructor(host: HTMLElement) {
@@ -11,10 +12,12 @@ export class BootOverlay {
     this.el.className = 'boot-card';
     this.el.innerHTML = `
       <div class="boot-title">ASH &amp; EMBER</div>
-      <div class="boot-row"><span class="boot-label">Build</span><span>V1.0 | T-01 CLEAN SLATE</span></div>
+      <div class="boot-row"><span class="boot-label">Build</span><span>V1.0 | T-03 MAP LOADER (DEBUG)</span></div>
       <div class="boot-row"><span class="boot-label">FPS</span><span data-k="fps">--</span></div>
       <div class="boot-row"><span class="boot-label">Viewport</span><span data-k="view">--</span></div>
       <div class="boot-row"><span class="boot-label">Data</span><span data-k="data">DATA SCHEMAS: ...</span></div>
+      <div class="boot-row"><span class="boot-label">Map</span><span data-k="map">--</span></div>
+      <div class="boot-row"><span class="boot-label">Debug</span><button data-k="toggle" class="boot-badge" style="pointer-events:auto;font:inherit;color:inherit;background:none;cursor:pointer">Switch map</button></div>
       <div class="boot-row"><span class="boot-label">Touch</span><span data-k="touch" class="boot-badge">Tap anywhere</span></div>
     `;
     host.appendChild(this.el);
@@ -23,6 +26,20 @@ export class BootOverlay {
     this.viewEl = q('view');
     this.dataEl = q('data');
     this.touchEl = q('touch');
+    this.mapEl = q('map');
+    this.el.querySelector('[data-k="toggle"]')!.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      this.onToggleMap?.();
+    });
+  }
+
+  /** Debug-only map toggle (T-03). Removed in T-04. */
+  onToggleMap: (() => void) | null = null;
+
+  setMap(text: string, ok = true): void {
+    this.mapEl.textContent = text;
+    this.mapEl.classList.toggle('ok', ok);
+    this.mapEl.classList.toggle('fail', !ok);
   }
 
   setFps(fps: number): void {

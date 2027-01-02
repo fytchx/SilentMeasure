@@ -1,1 +1,187 @@
-[]
+[
+ {
+  "id": "emberhold_chronolith",
+  "sprite": "gray_emberhold_chronolith",
+  "category": "landmark",
+  "collider": {
+   "type": "circle",
+   "r": 28,
+   "offsetY": -10
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": null,
+  "graybox": {
+   "w": 72,
+   "h": 128,
+   "color": "#6B5A3A"
+  }
+ },
+ {
+  "id": "station_forge",
+  "sprite": "gray_station_forge",
+  "category": "station",
+  "collider": {
+   "type": "aabb",
+   "w": 56,
+   "h": 24,
+   "offsetY": -12
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": null,
+  "graybox": {
+   "w": 60,
+   "h": 56,
+   "color": "#8A3B1E"
+  }
+ },
+ {
+  "id": "station_hearth",
+  "sprite": "gray_station_hearth",
+  "category": "station",
+  "collider": {
+   "type": "aabb",
+   "w": 48,
+   "h": 24,
+   "offsetY": -12
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": null,
+  "graybox": {
+   "w": 52,
+   "h": 48,
+   "color": "#B8642A"
+  }
+ },
+ {
+  "id": "station_trainer",
+  "sprite": "gray_station_trainer",
+  "category": "station",
+  "collider": {
+   "type": "aabb",
+   "w": 40,
+   "h": 20,
+   "offsetY": -10
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": null,
+  "graybox": {
+   "w": 40,
+   "h": 52,
+   "color": "#3E4A6B"
+  }
+ },
+ {
+  "id": "station_stash",
+  "sprite": "gray_station_stash",
+  "category": "station",
+  "collider": {
+   "type": "aabb",
+   "w": 44,
+   "h": 20,
+   "offsetY": -10
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": null,
+  "graybox": {
+   "w": 44,
+   "h": 36,
+   "color": "#5A4A2E"
+  }
+ },
+ {
+  "id": "npc_vesper",
+  "sprite": "gray_npc_vesper",
+  "category": "npc",
+  "collider": {
+   "type": "circle",
+   "r": 8,
+   "offsetY": -4
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": null,
+  "graybox": {
+   "w": 20,
+   "h": 48,
+   "color": "#7A5FA0"
+  }
+ },
+ {
+  "id": "vigil_stone_pillar",
+  "sprite": "gray_vigil_stone_pillar",
+  "category": "obstacle",
+  "collider": {
+   "type": "aabb",
+   "w": 28,
+   "h": 16,
+   "offsetY": -8
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": null,
+  "graybox": {
+   "w": 28,
+   "h": 88,
+   "color": "#5C6270"
+  }
+ },
+ {
+  "id": "vigil_dead_tree",
+  "sprite": "gray_vigil_dead_tree",
+  "category": "obstacle",
+  "collider": {
+   "type": "circle",
+   "r": 10,
+   "offsetY": -5
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": null,
+  "graybox": {
+   "w": 40,
+   "h": 96,
+   "color": "#3A2E26"
+  }
+ },
+ {
+  "id": "vigil_boulder",
+  "sprite": "gray_vigil_boulder",
+  "category": "obstacle",
+  "collider": {
+   "type": "circle",
+   "r": 14,
+   "offsetY": -8
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": null,
+  "graybox": {
+   "w": 34,
+   "h": 28,
+   "color": "#4A4E58"
+  }
+ },
+ {
+  "id": "vigil_brazier",
+  "sprite": "gray_vigil_brazier",
+  "category": "obstacle",
+  "collider": {
+   "type": "circle",
+   "r": 9,
+   "offsetY": -5
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": null,
+  "graybox": {
+   "w": 22,
+   "h": 36,
+   "color": "#A8481E"
+  }
+ }
+]

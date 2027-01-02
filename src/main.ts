@@ -1,21 +1,24 @@
 import './ui/tokens.css';
 import './ui/base.css';
-import { Graphics } from 'pixi.js';
+import { Container, Graphics } from 'pixi.js';
 import { Renderer } from './engine/Renderer';
 import { GameLoop } from './engine/GameLoop';
 import { loadData } from './engine/AssetLoader';
+import { ySort } from './engine/YSort';
+import { loadMap, type LoadedMap } from './systems/MapLoader';
 import { BootOverlay } from './ui/BootOverlay';
 import type { ClassDef, SpecDef } from './types/schemas';
 
-const TILE = 32; // DEC-012 world tile (art px)
+const MAPS = ['emberhold_hub', 'map01_ashen_vigil'];
 const HERO_H = 48; // DEC-012 adult human height (art px)
 const HERO_W = 20;
+const FOOT_R = 7; // debug marker foot collider radius (art px)
+const DEBUG_SPEED = 90; // art px/sec
 
 async function boot(): Promise<void> {
   const gameRoot = document.getElementById('game-root')!;
   const uiRoot = document.getElementById('ui-dom-layer')!;
 
-  // Block browser gestures (pull-to-refresh, pinch, double-tap zoom, long-press menu)
   const block = (e: Event) => e.preventDefault();
   document.addEventListener('touchmove', block, { passive: false });
   document.addEventListener('gesturestart', block);
@@ -25,71 +28,95 @@ async function boot(): Promise<void> {
   const renderer = new Renderer();
   await renderer.init(gameRoot);
   const { groundLayer, ySortWorldLayer } = renderer.layers;
-
+  const worldLayers = [groundLayer, renderer.layers.decalAndTelegraphLayer, ySortWorldLayer];
   const overlay = new BootOverlay(uiRoot);
 
-  // Calibration grid + test silhouette, redrawn at integer scale on resize
-  const grid = new Graphics();
-  groundLayer.addChild(grid);
-  const hero = new Graphics();
-  ySortWorldLayer.addChild(hero);
+  // DEBUG (T-03 only, removed in T-04): 48px silhouette moved by tap-to-move.
+  const hero = new Container({ label: 'debug_hero' });
+  const hg = new Graphics();
+  hg.ellipse(0, 0, 9, 3).fill({ color: 0x000000, alpha: 0.35 });
+  hg.rect(-HERO_W / 2, -HERO_H, HERO_W, HERO_H).fill(0x1e222d);
+  hg.rect(-HERO_W / 2, -HERO_H, HERO_W, HERO_H).stroke({ width: 1, color: 0xb89146, alignment: 1 });
+  hg.rect(-HERO_W / 2 + 4, -HERO_H + 6, HERO_W - 8, 10).fill(0xb89146);
+  hero.addChild(hg);
+  const target = new Graphics().circle(0, 0, 4).stroke({ width: 1, color: 0xf5c451 });
+  target.visible = false;
 
+  let map: LoadedMap | null = null;
+  let mapIdx = 0;
   let scale = 2;
-  let heroBaseY = 0;
+  let goal: { x: number; y: number } | null = null;
+
+  const camera = () => {
+    // DEBUG view: centered on the marker, integer pixels. Clamped follow cam is T-04.
+    const ox = Math.round(renderer.width / 2 - hero.x * scale);
+    const oy = Math.round(renderer.height / 2 - (hero.y - HERO_H / 2) * scale);
+    for (const l of worldLayers) { l.scale.set(scale); l.position.set(ox, oy); }
+  };
 
   const layout = () => {
-    const w = renderer.width;
-    const h = renderer.height;
-    scale = Math.max(1, Math.min(4, Math.floor(w / 160)));
-    groundLayer.scale.set(scale);
-    ySortWorldLayer.scale.set(scale);
-
-    const cols = Math.ceil(w / scale / TILE) + 1;
-    const rows = Math.ceil(h / scale / TILE) + 1;
-    grid.clear();
-    for (let y = 0; y < rows; y++) {
-      for (let x = 0; x < cols; x++) {
-        grid.rect(x * TILE, y * TILE, TILE, TILE)
-          .fill((x + y) % 2 === 0 ? 0x14161d : 0x1e222d);
-      }
-    }
-    for (let x = 0; x <= cols; x++) grid.rect(x * TILE, 0, 1, rows * TILE).fill(0x2e3445);
-    for (let y = 0; y <= rows; y++) grid.rect(0, y * TILE, cols * TILE, 1).fill(0x2e3445);
-
-    // 48px silhouette: iron body, gold trim, feet on a tile line near screen center
-    const cx = Math.floor(w / scale / 2);
-    const footY = Math.floor(h / scale / 2 / TILE) * TILE + TILE;
-    hero.clear();
-    hero.rect(0, 0, HERO_W, HERO_H).fill(0x1e222d);
-    hero.rect(0, 0, HERO_W, HERO_H).stroke({ width: 1, color: 0xb89146, alignment: 1 });
-    hero.rect(4, 6, HERO_W - 8, 10).fill(0xb89146); // head/visor block
-    hero.rect(2, 20, HERO_W - 4, 2).fill(0xf5c451); // belt line
-    hero.pivot.set(HERO_W / 2, HERO_H);
-    hero.x = cx;
-    heroBaseY = footY;
-    hero.y = heroBaseY;
-
-    overlay.setViewport(w, h, renderer.app.renderer.resolution);
+    scale = Math.max(1, Math.min(4, Math.floor(renderer.width / 160)));
+    camera();
+    overlay.setViewport(renderer.width, renderer.height, renderer.app.renderer.resolution);
   };
-  layout();
-  renderer.app.renderer.on('resize', layout);
 
-  // Live animation: gentle whole-pixel bob
-  const loop = new GameLoop(renderer.app.ticker);
-  let fpsTimer = 0;
-  loop.add((dt, t) => {
-    hero.y = heroBaseY - Math.round((Math.sin(t * 2.4) + 1) * 1.5);
-    fpsTimer += dt;
-    if (fpsTimer >= 0.25) {
-      fpsTimer = 0;
-      overlay.setFps(loop.fps);
+  const showMap = async (i: number) => {
+    const id = MAPS[i];
+    overlay.setMap(`loading ${id}...`);
+    try {
+      const m = await loadMap(id);
+      groundLayer.removeChildren();
+      ySortWorldLayer.removeChildren();
+      groundLayer.addChild(m.ground, target);
+      ySortWorldLayer.addChild(...m.props, hero);
+      hero.position.set(m.spawn.x, m.spawn.y);
+      goal = null;
+      target.visible = false;
+      map = m;
+      overlay.setMap(`${m.def.name} ${m.def.width}x${m.def.height} | ${m.props.length} props | ${m.collision.colliders.length} colliders`);
+      layout();
+    } catch (err) {
+      overlay.setMap(`FAIL ${err instanceof Error ? err.message : ''}`, false);
     }
+  };
+
+  overlay.onToggleMap = () => { mapIdx = (mapIdx + 1) % MAPS.length; void showMap(mapIdx); };
+  renderer.app.renderer.on('resize', layout);
+  layout();
+  await showMap(0);
+
+  // Tap-to-move (debug)
+  gameRoot.addEventListener('pointerdown', (e) => {
+    overlay.touch(e.pointerId);
+    if (!map) return;
+    const l = groundLayer;
+    const r = gameRoot.getBoundingClientRect();
+    goal = { x: (e.clientX - r.left - l.x) / scale, y: (e.clientY - r.top - l.y) / scale };
+    target.position.set(Math.round(goal.x), Math.round(goal.y));
+    target.visible = true;
   });
 
-  // Touch test
-  window.addEventListener('pointerdown', (e) => overlay.touch(e.pointerId));
+  const loop = new GameLoop(renderer.app.ticker);
+  let fpsTimer = 0;
+  loop.add((dt) => {
+    if (map && goal) {
+      const dx = goal.x - hero.x, dy = goal.y - hero.y;
+      const d = Math.hypot(dx, dy);
+      const step = DEBUG_SPEED * dt;
+      let nx = d <= step ? goal.x : hero.x + (dx / d) * step;
+      let ny = d <= step ? goal.y : hero.y + (dy / d) * step;
+      const p = map.collision.resolveCircle(nx, ny, FOOT_R);
+      nx = p.x; ny = p.y;
+      const progressed = Math.hypot(nx - hero.x, ny - hero.y);
+      hero.position.set(nx, ny);
+      if (d <= step || progressed < step * 0.1) { goal = null; target.visible = false; }
+    }
+    ySort(ySortWorldLayer);
+    camera();
+    fpsTimer += dt;
+    if (fpsTimer >= 0.25) { fpsTimer = 0; overlay.setFps(loop.fps); }
+  });
 
-  // Data registry check
   try {
     const [cls, spec] = await Promise.all([
       loadData<ClassDef>('classes/paladin.json'),

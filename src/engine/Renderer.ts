@@ -34,7 +34,7 @@ export class Renderer {
     decalAndTelegraphLayer.interactiveChildren = false;
 
     const ySortWorldLayer = new Container({ label: 'ySortWorldLayer' });
-    ySortWorldLayer.sortableChildren = false; // manual footY sort (T-03+)
+    ySortWorldLayer.sortableChildren = true; // zIndex = footY (engine/YSort)
 
     const vfxAdditiveLayer = new Container({ label: 'vfxAdditiveLayer' });
     vfxAdditiveLayer.blendMode = 'add';
