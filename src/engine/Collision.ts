@@ -1,7 +1,7 @@
 // Static world collision (DEC-018): tile grid + prop AABB/circle colliders.
 
-export interface AABB { kind: 'aabb'; x: number; y: number; w: number; h: number }
-export interface Circle { kind: 'circle'; x: number; y: number; r: number }
+export interface AABB { kind: 'aabb'; x: number; y: number; w: number; h: number; enabled?: boolean }
+export interface Circle { kind: 'circle'; x: number; y: number; r: number; enabled?: boolean }
 export type StaticCollider = AABB | Circle;
 
 export class CollisionWorld {
@@ -23,7 +23,9 @@ export class CollisionWorld {
   }
 
   /** Push a circle out of every overlapping solid. Returns the resolved position. */
-  resolveCircle(x: number, y: number, r: number): { x: number; y: number } {
+  resolveCircle(
+    x: number, y: number, r: number, onHit?: (c: StaticCollider) => void,
+  ): { x: number; y: number } {
     for (let iter = 0; iter < 4; iter++) {
       let moved = false;
       const T = this.tileSize;
@@ -37,10 +39,11 @@ export class CollisionWorld {
         }
       }
       for (const c of this.colliders) {
+        if (c.enabled === false) continue;
         const p = c.kind === 'aabb'
           ? pushOutAABB(x, y, r, c.x, c.y, c.w, c.h)
           : pushOutCircle(x, y, r, c.x, c.y, c.r);
-        if (p) { x = p.x; y = p.y; moved = true; }
+        if (p) { x = p.x; y = p.y; moved = true; onHit?.(c); }
       }
       if (!moved) break;
     }

@@ -51,7 +51,7 @@ export interface PropDef {
     action: string;
   } | null;
   /** Graybox placeholder look until art tickets (T-12+). */
-  graybox?: { w: number; h: number; color: string };
+  graybox?: { w: number; h: number; color: string; flat?: boolean };
 }
 
 export interface ClassDef {

@@ -8,6 +8,7 @@ import { ySort } from './engine/YSort';
 import { InputManager } from './engine/InputManager';
 import { followClamped } from './engine/Camera';
 import { loadMap, type LoadedMap } from './systems/MapLoader';
+import { WorldObjects } from './systems/WorldObjects';
 import { BootOverlay } from './ui/BootOverlay';
 import type { ClassDef, SpecDef } from './types/schemas';
 
@@ -46,6 +47,7 @@ async function boot(): Promise<void> {
   let mapIdx = 0;
   let scale = 2;
   const input = new InputManager(uiRoot);
+  let objects: WorldObjects | null = null;
 
   const camera = () => {
     if (!map) return;
@@ -66,7 +68,12 @@ async function boot(): Promise<void> {
       const m = await loadMap(id);
       groundLayer.removeChildren();
       ySortWorldLayer.removeChildren();
+      const decal = renderer.layers.decalAndTelegraphLayer;
+      objects?.destroy();
+      decal.removeChildren();
       groundLayer.addChild(m.ground);
+      decal.addChild(...m.flats);
+      objects = new WorldObjects(m.placed, decal, uiRoot, (msg) => overlay.setLog(msg));
       ySortWorldLayer.addChild(...m.props, hero);
       const s = m.collision.resolveCircle(m.spawn.x, m.spawn.y, FOOT_R);
       hero.position.set(s.x, s.y);
@@ -91,10 +98,12 @@ async function boot(): Promise<void> {
   loop.add((dt) => {
     if (map && (input.move.x || input.move.y)) {
       // Axis-separated move + circle push-out = smooth wall-sliding (DEC-018)
-      let p = map.collision.resolveCircle(hero.x + input.move.x * SPEED * dt, hero.y, FOOT_R);
-      p = map.collision.resolveCircle(p.x, p.y + input.move.y * SPEED * dt, FOOT_R);
+      const hit = objects?.onHit;
+      let p = map.collision.resolveCircle(hero.x + input.move.x * SPEED * dt, hero.y, FOOT_R, hit);
+      p = map.collision.resolveCircle(p.x, p.y + input.move.y * SPEED * dt, FOOT_R, hit);
       hero.position.set(p.x, p.y);
     }
+    objects?.update(dt, hero.x, hero.y);
     ySort(ySortWorldLayer);
     camera();
     fpsTimer += dt;

@@ -159,6 +159,60 @@
     "propId": "vigil_brazier",
     "x": 480,
     "y": 608
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_crate",
+    "x": 200,
+    "y": 460
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_crate",
+    "x": 228,
+    "y": 472
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_crate",
+    "x": 540,
+    "y": 680
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_urn",
+    "x": 600,
+    "y": 300
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_urn",
+    "x": 360,
+    "y": 560
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_blighted_root",
+    "x": 480,
+    "y": 880
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_blighted_root",
+    "x": 250,
+    "y": 780
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_waystone",
+    "x": 576,
+    "y": 880
+   },
+   {
+    "type": "prop",
+    "propId": "vigil_oath_seal",
+    "x": 196,
+    "y": 640
    }
   ],
   "L4_Regions_And_Triggers": []

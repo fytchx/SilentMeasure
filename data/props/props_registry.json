@@ -1,23 +1,5 @@
 [
  {
-  "id": "emberhold_chronolith",
-  "sprite": "gray_emberhold_chronolith",
-  "category": "landmark",
-  "collider": {
-   "type": "circle",
-   "r": 28,
-   "offsetY": -10
-  },
-  "ySortOffset": 0,
-  "destructible": null,
-  "interact": null,
-  "graybox": {
-   "w": 72,
-   "h": 128,
-   "color": "#6B5A3A"
-  }
- },
- {
   "id": "station_forge",
   "sprite": "gray_station_forge",
   "category": "station",
@@ -29,7 +11,12 @@
   },
   "ySortOffset": 0,
   "destructible": null,
-  "interact": null,
+  "interact": {
+   "mode": "tap_button",
+   "radius": 56,
+   "label": "FORGE",
+   "action": "open_modal:forge"
+  },
   "graybox": {
    "w": 60,
    "h": 56,
@@ -48,7 +35,12 @@
   },
   "ySortOffset": 0,
   "destructible": null,
-  "interact": null,
+  "interact": {
+   "mode": "tap_button",
+   "radius": 56,
+   "label": "HEARTH",
+   "action": "open_modal:hearth"
+  },
   "graybox": {
    "w": 52,
    "h": 48,
@@ -67,7 +59,12 @@
   },
   "ySortOffset": 0,
   "destructible": null,
-  "interact": null,
+  "interact": {
+   "mode": "tap_button",
+   "radius": 56,
+   "label": "TRAINER",
+   "action": "open_modal:talents"
+  },
   "graybox": {
    "w": 40,
    "h": 52,
@@ -86,7 +83,12 @@
   },
   "ySortOffset": 0,
   "destructible": null,
-  "interact": null,
+  "interact": {
+   "mode": "tap_button",
+   "radius": 56,
+   "label": "STASH",
+   "action": "open_modal:inventory"
+  },
   "graybox": {
    "w": 44,
    "h": 36,
@@ -104,7 +106,12 @@
   },
   "ySortOffset": 0,
   "destructible": null,
-  "interact": null,
+  "interact": {
+   "mode": "tap_button",
+   "radius": 56,
+   "label": "VESPER",
+   "action": "open_modal:timeline_picker"
+  },
   "graybox": {
    "w": 20,
    "h": 48,
@@ -169,6 +176,29 @@
  {
   "id": "vigil_brazier",
   "sprite": "gray_vigil_brazier",
+  "category": "objective",
+  "collider": {
+   "type": "circle",
+   "r": 9,
+   "offsetY": -5
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": {
+   "mode": "auto_circle",
+   "radius": 110,
+   "channelSec": 10,
+   "action": "objective:rekindle_brazier"
+  },
+  "graybox": {
+   "w": 22,
+   "h": 36,
+   "color": "#A8481E"
+  }
+ },
+ {
+  "id": "hub_brazier",
+  "sprite": "gray_hub_brazier",
   "category": "obstacle",
   "collider": {
    "type": "circle",
@@ -182,6 +212,173 @@
    "w": 22,
    "h": 36,
    "color": "#A8481E"
+  }
+ },
+ {
+  "id": "hub_chronolith_arch",
+  "sprite": "gray_hub_chronolith_arch",
+  "category": "landmark",
+  "collider": {
+   "type": "aabb",
+   "w": 96,
+   "h": 16,
+   "offsetY": -8
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": null,
+  "graybox": {
+   "w": 96,
+   "h": 128,
+   "color": "#6B5A3A"
+  }
+ },
+ {
+  "id": "hub_chronolith_stairs",
+  "sprite": "gray_hub_chronolith_stairs",
+  "category": "stairs",
+  "collider": null,
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": null,
+  "graybox": {
+   "w": 64,
+   "h": 40,
+   "color": "#8A7550",
+   "flat": true
+  }
+ },
+ {
+  "id": "hub_chronolith_pillar",
+  "sprite": "gray_hub_chronolith_pillar",
+  "category": "landmark",
+  "collider": {
+   "type": "aabb",
+   "w": 14,
+   "h": 10,
+   "offsetY": -5
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": null,
+  "graybox": {
+   "w": 14,
+   "h": 80,
+   "color": "#7D6A45"
+  }
+ },
+ {
+  "id": "vigil_crate",
+  "sprite": "gray_vigil_crate",
+  "category": "destructible",
+  "collider": {
+   "type": "aabb",
+   "w": 20,
+   "h": 12,
+   "offsetY": -6
+  },
+  "ySortOffset": 0,
+  "destructible": {
+   "hp": 30,
+   "brokenSprite": "crate_broken",
+   "dropTable": "crate_common"
+  },
+  "interact": null,
+  "graybox": {
+   "w": 22,
+   "h": 22,
+   "color": "#7A5A36"
+  }
+ },
+ {
+  "id": "vigil_urn",
+  "sprite": "gray_vigil_urn",
+  "category": "destructible",
+  "collider": {
+   "type": "circle",
+   "r": 7,
+   "offsetY": -4
+  },
+  "ySortOffset": 0,
+  "destructible": {
+   "hp": 20,
+   "brokenSprite": "urn_broken",
+   "dropTable": "urn_common"
+  },
+  "interact": null,
+  "graybox": {
+   "w": 14,
+   "h": 20,
+   "color": "#6E6A5E"
+  }
+ },
+ {
+  "id": "vigil_blighted_root",
+  "sprite": "gray_vigil_blighted_root",
+  "category": "destructible",
+  "collider": {
+   "type": "aabb",
+   "w": 30,
+   "h": 10,
+   "offsetY": -5
+  },
+  "ySortOffset": 0,
+  "destructible": {
+   "hp": 40,
+   "brokenSprite": "root_broken",
+   "dropTable": "root_common"
+  },
+  "interact": null,
+  "graybox": {
+   "w": 32,
+   "h": 14,
+   "color": "#3F4A2A"
+  }
+ },
+ {
+  "id": "vigil_waystone",
+  "sprite": "gray_vigil_waystone",
+  "category": "objective",
+  "collider": {
+   "type": "circle",
+   "r": 10,
+   "offsetY": -5
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": {
+   "mode": "auto_circle",
+   "radius": 64,
+   "channelSec": 5,
+   "action": "objective:extract"
+  },
+  "graybox": {
+   "w": 24,
+   "h": 56,
+   "color": "#38B6C8"
+  }
+ },
+ {
+  "id": "vigil_oath_seal",
+  "sprite": "gray_vigil_oath_seal",
+  "category": "altar",
+  "collider": {
+   "type": "circle",
+   "r": 12,
+   "offsetY": -4
+  },
+  "ySortOffset": 0,
+  "destructible": null,
+  "interact": {
+   "mode": "tap_button",
+   "radius": 56,
+   "label": "OATH",
+   "action": "open_modal:oathbound"
+  },
+  "graybox": {
+   "w": 36,
+   "h": 16,
+   "color": "#D92B3A"
   }
  }
 ]

@@ -100,12 +100,6 @@
    },
    {
     "type": "prop",
-    "propId": "emberhold_chronolith",
-    "x": 320,
-    "y": 480
-   },
-   {
-    "type": "prop",
     "propId": "station_forge",
     "x": 192,
     "y": 352
@@ -148,15 +142,39 @@
    },
    {
     "type": "prop",
-    "propId": "vigil_brazier",
+    "propId": "hub_brazier",
     "x": 320,
     "y": 288
    },
    {
     "type": "prop",
-    "propId": "vigil_brazier",
+    "propId": "hub_brazier",
     "x": 320,
     "y": 736
+   },
+   {
+    "type": "prop",
+    "propId": "hub_chronolith_arch",
+    "x": 320,
+    "y": 440
+   },
+   {
+    "type": "prop",
+    "propId": "hub_chronolith_stairs",
+    "x": 320,
+    "y": 482
+   },
+   {
+    "type": "prop",
+    "propId": "hub_chronolith_pillar",
+    "x": 284,
+    "y": 500
+   },
+   {
+    "type": "prop",
+    "propId": "hub_chronolith_pillar",
+    "x": 356,
+    "y": 500
    }
   ],
   "L4_Regions_And_Triggers": []
