@@ -5,6 +5,8 @@ import { Renderer } from './engine/Renderer';
 import { GameLoop } from './engine/GameLoop';
 import { loadData } from './engine/AssetLoader';
 import { ySort } from './engine/YSort';
+import { InputManager } from './engine/InputManager';
+import { followClamped } from './engine/Camera';
 import { loadMap, type LoadedMap } from './systems/MapLoader';
 import { BootOverlay } from './ui/BootOverlay';
 import type { ClassDef, SpecDef } from './types/schemas';
@@ -12,8 +14,8 @@ import type { ClassDef, SpecDef } from './types/schemas';
 const MAPS = ['emberhold_hub', 'map01_ashen_vigil'];
 const HERO_H = 48; // DEC-012 adult human height (art px)
 const HERO_W = 20;
-const FOOT_R = 7; // debug marker foot collider radius (art px)
-const DEBUG_SPEED = 90; // art px/sec
+const FOOT_R = 10; // hero foot collider radius (art px, constitution 3.6)
+const SPEED = 90; // art px/sec
 
 async function boot(): Promise<void> {
   const gameRoot = document.getElementById('game-root')!;
@@ -31,7 +33,7 @@ async function boot(): Promise<void> {
   const worldLayers = [groundLayer, renderer.layers.decalAndTelegraphLayer, ySortWorldLayer];
   const overlay = new BootOverlay(uiRoot);
 
-  // DEBUG (T-03 only, removed in T-04): 48px silhouette moved by tap-to-move.
+  // Graybox hero: 48px silhouette, feet at (x, y).
   const hero = new Container({ label: 'debug_hero' });
   const hg = new Graphics();
   hg.ellipse(0, 0, 9, 3).fill({ color: 0x000000, alpha: 0.35 });
@@ -39,19 +41,16 @@ async function boot(): Promise<void> {
   hg.rect(-HERO_W / 2, -HERO_H, HERO_W, HERO_H).stroke({ width: 1, color: 0xb89146, alignment: 1 });
   hg.rect(-HERO_W / 2 + 4, -HERO_H + 6, HERO_W - 8, 10).fill(0xb89146);
   hero.addChild(hg);
-  const target = new Graphics().circle(0, 0, 4).stroke({ width: 1, color: 0xf5c451 });
-  target.visible = false;
 
   let map: LoadedMap | null = null;
   let mapIdx = 0;
   let scale = 2;
-  let goal: { x: number; y: number } | null = null;
+  const input = new InputManager(uiRoot);
 
   const camera = () => {
-    // DEBUG view: centered on the marker, integer pixels. Clamped follow cam is T-04.
-    const ox = Math.round(renderer.width / 2 - hero.x * scale);
-    const oy = Math.round(renderer.height / 2 - (hero.y - HERO_H / 2) * scale);
-    for (const l of worldLayers) { l.scale.set(scale); l.position.set(ox, oy); }
+    if (!map) return;
+    followClamped(worldLayers, scale, renderer.width, renderer.height,
+      hero.x, hero.y - HERO_H / 2, map.widthPx, map.heightPx);
   };
 
   const layout = () => {
@@ -67,11 +66,10 @@ async function boot(): Promise<void> {
       const m = await loadMap(id);
       groundLayer.removeChildren();
       ySortWorldLayer.removeChildren();
-      groundLayer.addChild(m.ground, target);
+      groundLayer.addChild(m.ground);
       ySortWorldLayer.addChild(...m.props, hero);
-      hero.position.set(m.spawn.x, m.spawn.y);
-      goal = null;
-      target.visible = false;
+      const s = m.collision.resolveCircle(m.spawn.x, m.spawn.y, FOOT_R);
+      hero.position.set(s.x, s.y);
       map = m;
       overlay.setMap(`${m.def.name} ${m.def.width}x${m.def.height} | ${m.props.length} props | ${m.collision.colliders.length} colliders`);
       layout();
@@ -80,36 +78,22 @@ async function boot(): Promise<void> {
     }
   };
 
+  // DEBUG map switch: stays until T-07 wires real travel.
   overlay.onToggleMap = () => { mapIdx = (mapIdx + 1) % MAPS.length; void showMap(mapIdx); };
   renderer.app.renderer.on('resize', layout);
   layout();
   await showMap(0);
 
-  // Tap-to-move (debug)
-  gameRoot.addEventListener('pointerdown', (e) => {
-    overlay.touch(e.pointerId);
-    if (!map) return;
-    const l = groundLayer;
-    const r = gameRoot.getBoundingClientRect();
-    goal = { x: (e.clientX - r.left - l.x) / scale, y: (e.clientY - r.top - l.y) / scale };
-    target.position.set(Math.round(goal.x), Math.round(goal.y));
-    target.visible = true;
-  });
+  window.addEventListener('pointerdown', (e) => overlay.touch(e.pointerId));
 
   const loop = new GameLoop(renderer.app.ticker);
   let fpsTimer = 0;
   loop.add((dt) => {
-    if (map && goal) {
-      const dx = goal.x - hero.x, dy = goal.y - hero.y;
-      const d = Math.hypot(dx, dy);
-      const step = DEBUG_SPEED * dt;
-      let nx = d <= step ? goal.x : hero.x + (dx / d) * step;
-      let ny = d <= step ? goal.y : hero.y + (dy / d) * step;
-      const p = map.collision.resolveCircle(nx, ny, FOOT_R);
-      nx = p.x; ny = p.y;
-      const progressed = Math.hypot(nx - hero.x, ny - hero.y);
-      hero.position.set(nx, ny);
-      if (d <= step || progressed < step * 0.1) { goal = null; target.visible = false; }
+    if (map && (input.move.x || input.move.y)) {
+      // Axis-separated move + circle push-out = smooth wall-sliding (DEC-018)
+      let p = map.collision.resolveCircle(hero.x + input.move.x * SPEED * dt, hero.y, FOOT_R);
+      p = map.collision.resolveCircle(p.x, p.y + input.move.y * SPEED * dt, FOOT_R);
+      hero.position.set(p.x, p.y);
     }
     ySort(ySortWorldLayer);
     camera();
