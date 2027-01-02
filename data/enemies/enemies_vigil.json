@@ -46,5 +46,27 @@
    "h": 44,
    "color": "#6A4E5E"
   }
+ },
+ {
+  "id": "warden_vael",
+  "name": "Warden Vael",
+  "hp": 600,
+  "speed": 35,
+  "sprite": "gray_warden_vael",
+  "lootTable": "boss_vael",
+  "radius": 20,
+  "contactDamage": 10,
+  "spawnWeight": 0,
+  "graybox": {
+   "w": 40,
+   "h": 84,
+   "color": "#8A2B3A"
+  },
+  "boss": {
+   "slamEvery": 4,
+   "slamDelay": 1.0,
+   "slamRadius": 56,
+   "slamDamage": 25
+  }
  }
 ]

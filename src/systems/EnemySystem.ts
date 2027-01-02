@@ -28,16 +28,18 @@ export class EnemySystem {
   kills = 0;
   private elapsed = 0;
   private readonly weightTotal: number;
+  private readonly defs: EnemyDef[];
   private readonly walkable: { x: number; y: number }[] = [];
 
   constructor(
-    private readonly defs: EnemyDef[],
+    defs: EnemyDef[],
     private readonly spawner: SpawnerDef,
     private readonly world: CollisionWorld,
     mapW: number, mapH: number,
     layer: Container,
   ) {
-    this.weightTotal = defs.reduce((s, d) => s + d.spawnWeight, 0);
+    this.defs = defs.filter((d) => d.spawnWeight > 0); // weight 0 = placed only (bosses)
+    this.weightTotal = this.defs.reduce((s, d) => s + d.spawnWeight, 0);
     const T = world.tileSize;
     for (let ty = 0; ty < mapH / T; ty++) {
       for (let tx = 0; tx < mapW / T; tx++) {
@@ -49,7 +51,7 @@ export class EnemySystem {
       s.anchor.set(0.5, 1);
       s.visible = false;
       layer.addChild(s);
-      this.pool.push({ active: false, def: defs[0], x: 0, y: 0, hp: 0, flash: 0, hitCd: 0, judged: 0, baseTint: 0, sprite: s });
+      this.pool.push({ active: false, def: this.defs[0], x: 0, y: 0, hp: 0, flash: 0, hitCd: 0, judged: 0, baseTint: 0, sprite: s });
     }
   }
 
@@ -82,11 +84,30 @@ export class EnemySystem {
     }
   }
 
+  /** Called for every kill (not for reset). */
+  onKill: ((e: Enemy) => void) | null = null;
+
+  /** Place a specific enemy (boss) from the pool. */
+  spawnAt(d: EnemyDef, x: number, y: number): Enemy | null {
+    const e = this.pool.find((p) => !p.active);
+    if (!e) return null;
+    const p = this.world.resolveCircle(x, y, d.radius);
+    e.active = true; e.def = d; e.x = p.x; e.y = p.y; e.hp = d.hp; e.flash = 0; e.hitCd = 0; e.judged = 0;
+    e.baseTint = parseInt(d.graybox.color.slice(1), 16);
+    const s = e.sprite;
+    s.width = d.graybox.w; s.height = d.graybox.h; s.tint = e.baseTint; s.visible = true;
+    s.position.set(e.x, e.y);
+    this.alive++;
+    return e;
+  }
+
   kill(e: Enemy): void {
+    if (!e.active) return;
     e.active = false;
     e.sprite.visible = false;
     this.alive--;
     this.kills++;
+    this.onKill?.(e);
   }
 
   reset(): void {
@@ -96,6 +117,7 @@ export class EnemySystem {
   }
 
   hit(e: Enemy, dmg: number): void {
+    if (!e.active) return;
     e.hp -= dmg;
     e.flash = 0.06; // 60 ms hit-flash
     if (e.hp <= 0) this.kill(e);

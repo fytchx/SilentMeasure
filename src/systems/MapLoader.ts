@@ -29,6 +29,7 @@ export interface PlacedProp {
   y: number;
   view: Container;
   collider: StaticCollider | null;
+  dormantUntil?: string;
 }
 
 let registryCache: Map<string, PropDef> | null = null;
@@ -89,7 +90,7 @@ export async function loadMap(id: string): Promise<LoadedMap> {
       collider = { kind: 'circle', x: e.x, y: e.y + (c.offsetY ?? 0), r: c.r };
     }
     if (collider) collision.add(collider);
-    placed.push({ def: p, x: e.x, y: e.y, view, collider });
+    placed.push({ def: p, x: e.x, y: e.y, view, collider, dormantUntil: e.dormantUntil });
   }
 
   return { def, widthPx: def.width * T, heightPx: def.height * T, ground, props, flats, placed, collision, spawn };

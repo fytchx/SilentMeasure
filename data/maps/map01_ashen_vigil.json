@@ -206,7 +206,8 @@
     "type": "prop",
     "propId": "vigil_waystone",
     "x": 576,
-    "y": 880
+    "y": 880,
+    "dormantUntil": "boss_defeated"
    },
    {
     "type": "prop",
@@ -222,5 +223,31 @@
   "maxAlive": 220,
   "rampSec": 60,
   "minDistFromHero": 220
+ },
+ "run": {
+  "timeLimitSec": 900,
+  "boss": {
+   "enemyId": "warden_vael",
+   "x": 300,
+   "y": 272
+  },
+  "rewards": {
+   "brazier": {
+    "classXp": 100,
+    "shards": 1
+   },
+   "boss": {
+    "shards": 5,
+    "embers": 10,
+    "items": 1
+   },
+   "goldPerKill": 1
+  },
+  "rarityWeights": {
+   "common": 60,
+   "rare": 28,
+   "epic": 10,
+   "legendary": 2
+  }
  }
 }

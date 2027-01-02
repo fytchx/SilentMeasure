@@ -14,12 +14,11 @@ export class BootOverlay {
     this.el.className = 'boot-card';
     this.el.innerHTML = `
       <div class="boot-title">ASH &amp; EMBER</div>
-      <div class="boot-row"><span class="boot-label">Build</span><span>V1.0 | T-06b TEMPLAR KIT</span></div>
+      <div class="boot-row"><span class="boot-label">Build</span><span>V1.0 | T-07 CORE LOOP</span></div>
       <div class="boot-row"><span class="boot-label">FPS</span><span data-k="fps">--</span></div>
       <div class="boot-row"><span class="boot-label">Viewport</span><span data-k="view">--</span></div>
       <div class="boot-row"><span class="boot-label">Data</span><span data-k="data">DATA SCHEMAS: ...</span></div>
       <div class="boot-row"><span class="boot-label">Map</span><span data-k="map">--</span></div>
-      <div class="boot-row"><span class="boot-label">Debug</span><button data-k="toggle" class="boot-badge" style="pointer-events:auto;font:inherit;color:inherit;background:none;cursor:pointer">Switch map</button></div>
       <div class="boot-row"><span class="boot-label">Last</span><span data-k="log">--</span></div>
       <div class="boot-row"><span class="boot-label">Touch</span><span data-k="touch" class="boot-badge">Tap anywhere</span></div>
     `;
@@ -39,14 +38,8 @@ export class BootOverlay {
     this.touchEl = q('touch');
     this.mapEl = q('map');
     this.logEl = q('log');
-    this.el.querySelector('[data-k="toggle"]')!.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      this.onToggleMap?.();
-    });
   }
 
-  /** Debug-only map toggle (T-03). Removed in T-04. */
-  onToggleMap: (() => void) | null = null;
 
   setLog(text: string): void {
     this.logEl.textContent = text;

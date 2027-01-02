@@ -9,7 +9,7 @@ export interface GridLayer<T extends string> {
 
 export type MapEntity =
   | { type: 'player_spawn'; x: number; y: number }
-  | { type: 'prop'; propId: string; x: number; y: number };
+  | { type: 'prop'; propId: string; x: number; y: number; dormantUntil?: 'boss_defeated' };
 
 /** Simple 5-layer map format mirroring LDtk's layer names (DEC-022). x/y are foot positions in art px. */
 export interface MapDef {
@@ -28,6 +28,26 @@ export interface MapDef {
   };
   /** Optional: maps without one are peaceful (Emberhold). */
   spawner?: SpawnerDef;
+  /** Optional: maps with a run loop (T-07). */
+  run?: RunDef;
+}
+
+export interface RunDef {
+  timeLimitSec: number;
+  boss: { enemyId: string; x: number; y: number };
+  rewards: {
+    brazier: { classXp: number; shards: number };
+    boss: { shards: number; embers: number; items: number };
+    goldPerKill: number;
+  };
+  rarityWeights: Record<ItemDef['rarity'], number>;
+}
+
+export interface TimelineDef {
+  id: string;
+  name: string;
+  mapId: string;
+  hook: string;
 }
 
 export interface ColliderDef {
@@ -87,6 +107,7 @@ export interface EnemyDef {
   contactDamage: number;
   spawnWeight: number;
   graybox: { w: number; h: number; color: string };
+  boss?: { slamEvery: number; slamDelay: number; slamRadius: number; slamDamage: number };
 }
 
 export interface SpawnerDef {

@@ -1,1 +1,32 @@
-[]
+[
+ {
+  "id": "templar_plate",
+  "name": "Templar Plate",
+  "slot": "armor",
+  "rarity": "common"
+ },
+ {
+  "id": "oathbound_maul",
+  "name": "Oathbound Maul",
+  "slot": "weapon",
+  "rarity": "common"
+ },
+ {
+  "id": "ember_amulet",
+  "name": "Ember Amulet",
+  "slot": "amulet",
+  "rarity": "common"
+ },
+ {
+  "id": "vigil_signet",
+  "name": "Vigil Signet",
+  "slot": "ring",
+  "rarity": "common"
+ },
+ {
+  "id": "chronolith_relic",
+  "name": "Chronolith Relic",
+  "slot": "relic",
+  "rarity": "common"
+ }
+]
