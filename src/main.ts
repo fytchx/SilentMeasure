@@ -72,23 +72,26 @@ async function boot(): Promise<void> {
     overlay.setViewport(renderer.width, renderer.height, renderer.app.renderer.resolution);
   };
 
+  let loadSeq = 0; // rapid Switch taps: only the newest request may touch the scene
   const showMap = async (i: number) => {
     const id = MAPS[i];
+    const seq = ++loadSeq;
     overlay.setMap(`loading ${id}...`);
     try {
       const m = await loadMap(id);
-      groundLayer.removeChildren();
+      const defs = m.def.spawner ? await loadData<EnemyDef[]>(m.def.spawner.enemyFile) : null;
+      if (seq !== loadSeq) return; // superseded while loading
+      for (const c of groundLayer.removeChildren()) c.destroy({ children: true });
       for (const c of ySortWorldLayer.removeChildren()) if (c !== hero) c.destroy({ children: true });
       const decal = renderer.layers.decalAndTelegraphLayer;
       objects?.destroy();
-      decal.removeChildren();
+      for (const c of decal.removeChildren()) c.destroy({ children: true });
       groundLayer.addChild(m.ground);
-      decal.addChild(...m.flats);
+      if (m.flats.length) decal.addChild(...m.flats); // Pixi addChild() with no args throws
       objects = new WorldObjects(m.placed, decal, uiRoot, (msg) => overlay.setLog(msg));
       ySortWorldLayer.addChild(...m.props, hero);
       enemies = null;
-      if (m.def.spawner) {
-        const defs = await loadData<EnemyDef[]>(m.def.spawner.enemyFile);
+      if (m.def.spawner && defs) {
         enemies = new EnemySystem(defs, m.def.spawner, m.collision, m.widthPx, m.heightPx, ySortWorldLayer);
       }
       combat.hp = combat.maxHp;
@@ -98,6 +101,7 @@ async function boot(): Promise<void> {
       overlay.setMap(`${m.def.name} ${m.def.width}x${m.def.height} | ${m.props.length} props | ${m.collision.colliders.length} colliders`);
       layout();
     } catch (err) {
+      if (seq !== loadSeq) return;
       overlay.setMap(`FAIL ${err instanceof Error ? err.message : ''}`, false);
     }
   };
